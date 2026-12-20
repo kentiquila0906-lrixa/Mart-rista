@@ -30,11 +30,14 @@ export const MyActivityScreen: React.FC<Props> = ({
   onNotify,
 }) => {
   const { colors } = useTheme();
-  const [subTab, setSubTab] = useState<'listings' | 'to_pay'>('listings');
+  const [subTab, setSubTab] = useState<'listings' | 'to_pay' | 'completed'>('listings');
   const [myListings, setMyListings] = useState<ListingSummary[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const pendingOrders = transactions.filter((t) => t.status === 'pending');
+  const completedOrders = transactions.filter((t) => t.status === 'completed');
 
   const loadActivity = useCallback(async () => {
     setLoading(true);
@@ -145,6 +148,7 @@ export const MyActivityScreen: React.FC<Props> = ({
               styles.segmentText,
               { color: subTab === 'listings' ? '#FFFFFF' : colors.textSecondary },
             ]}
+            numberOfLines={1}
           >
             Listings ({myListings.length})
           </Text>
@@ -164,8 +168,29 @@ export const MyActivityScreen: React.FC<Props> = ({
               styles.segmentText,
               { color: subTab === 'to_pay' ? '#FFFFFF' : colors.textSecondary },
             ]}
+            numberOfLines={1}
           >
-            To Pay ({transactions.length})
+            To Pay ({pendingOrders.length})
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setSubTab('completed')}
+          style={[
+            styles.segmentBtn,
+            {
+              backgroundColor: subTab === 'completed' ? colors.primary : colors.surface,
+              borderColor: subTab === 'completed' ? colors.primary : colors.border,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.segmentText,
+              { color: subTab === 'completed' ? '#FFFFFF' : colors.textSecondary },
+            ]}
+            numberOfLines={1}
+          >
+            Completed ({completedOrders.length})
           </Text>
         </Pressable>
       </View>
@@ -212,9 +237,9 @@ export const MyActivityScreen: React.FC<Props> = ({
             </Text>
           }
         />
-      ) : (
+      ) : subTab === 'to_pay' ? (
         <FlatList
-          data={transactions}
+          data={pendingOrders}
           keyExtractor={(t) => t.transaction_id}
           windowSize={5}
           maxToRenderPerBatch={8}
@@ -235,8 +260,8 @@ export const MyActivityScreen: React.FC<Props> = ({
                 <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
                   {item.meetup_zone} • {item.payment_mode}
                 </Text>
-                <Text style={[styles.statusText, { color: colors.primary }]}>
-                  {item.status.toUpperCase()} • Buyer: {item.buyer_confirmed ? 'Confirmed' : 'Pending'} | Seller:{' '}
+                <Text style={[styles.statusText, { color: colors.gold }]}>
+                  PENDING • Buyer: {item.buyer_confirmed ? 'Confirmed' : 'Pending'} | Seller:{' '}
                   {item.seller_confirmed ? 'Confirmed' : 'Pending'}
                 </Text>
               </View>
@@ -244,7 +269,49 @@ export const MyActivityScreen: React.FC<Props> = ({
           )}
           ListEmptyComponent={
             <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              No pending or completed items to pay yet.
+              No pending items to pay right now.
+            </Text>
+          }
+        />
+      ) : (
+        <FlatList
+          data={completedOrders}
+          keyExtractor={(t) => t.transaction_id}
+          windowSize={5}
+          maxToRenderPerBatch={8}
+          removeClippedSubviews={true}
+          contentContainerStyle={styles.listContent}
+          renderItem={({ item }) => (
+            <Pressable
+              style={[
+                styles.itemCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+              onPress={() => onOpenListing(item.listing_id)}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.itemTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {item.listing_title || 'Completed Order'}
+                </Text>
+                <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
+                  {item.meetup_zone} • {item.payment_mode}
+                  {typeof item.listing_price === 'number'
+                    ? ` • PHP ${Number(item.listing_price).toFixed(2)}`
+                    : ''}
+                </Text>
+                <Text style={[styles.statusText, { color: colors.primary }]}>
+                  COMPLETED
+                  {item.completed_at
+                    ? ` • ${new Date(item.completed_at).toLocaleDateString()}`
+                    : ''}
+                </Text>
+              </View>
+              <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
+            </Pressable>
+          )}
+          ListEmptyComponent={
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              No completed orders yet.
             </Text>
           }
         />
@@ -322,7 +389,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
   },
-  segmentText: { fontWeight: '700', fontSize: 12 },
+  segmentText: { fontWeight: '700', fontSize: 11 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   listContent: { paddingHorizontal: NDMU_SPACING.md, paddingBottom: 24 },
   itemCard: {
