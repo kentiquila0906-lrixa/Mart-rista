@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
 import { DevUser } from '../types';
@@ -50,6 +50,18 @@ export const AppBriefingScreen: React.FC<Props> = ({ user, onFinish }) => {
   return (
     <View style={styles.container}>
       <View style={styles.topHero}>
+        <Image
+          source={require('../../assets/icon.png')}
+          style={{
+            width: 56,
+            height: 56,
+            borderRadius: 14,
+            borderWidth: 1.5,
+            borderColor: NDMU_COLORS.goldBright,
+            marginBottom: 10,
+          }}
+          resizeMode="cover"
+        />
         <Text style={styles.welcomeLabel}>WELCOME TO MART-RISTA</Text>
         <Text style={styles.welcomeName}>Hi, {firstName}!</Text>
         <Text style={styles.welcomeSub}>

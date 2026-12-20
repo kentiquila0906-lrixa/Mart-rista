@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -63,6 +65,22 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [infoBanner, setInfoBanner] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height || 0);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     api
@@ -273,16 +291,36 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 24 : 0}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          keyboardHeight > 0 && {
+            justifyContent: 'flex-start',
+            paddingBottom: keyboardHeight + 48,
+          },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
+        showsVerticalScrollIndicator={false}
+      >
         {/* Official NDMU Hero Header */}
-        <View style={styles.heroCard}>
+        <View style={[styles.heroCard, keyboardHeight > 0 && styles.heroCardCompact]}>
+          <Image
+            source={require('../../assets/icon.png')}
+            style={[styles.heroLogo, keyboardHeight > 0 && styles.heroLogoCompact]}
+            resizeMode="cover"
+          />
           <Text style={styles.brand}>Mart-rista</Text>
           <Text style={styles.school}>Notre Dame of Marbel University</Text>
-          <View style={styles.goldTag}>
-            <Text style={styles.goldTagText}>Closed-Loop @ndmu.edu.ph Marketplace</Text>
-          </View>
+          {keyboardHeight === 0 ? (
+            <View style={styles.goldTag}>
+              <Text style={styles.goldTagText}>Closed-Loop @ndmu.edu.ph Marketplace</Text>
+            </View>
+          ) : null}
         </View>
 
         {/* STEP 1: WELCOME */}
@@ -800,6 +838,24 @@ const styles = StyleSheet.create({
     padding: NDMU_SPACING.lg,
     alignItems: 'center',
     marginBottom: NDMU_SPACING.md,
+  },
+  heroCardCompact: {
+    paddingVertical: 12,
+    marginBottom: 10,
+  },
+  heroLogo: {
+    width: 68,
+    height: 68,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: NDMU_COLORS.goldBright,
+    marginBottom: 8,
+  },
+  heroLogoCompact: {
+    width: 44,
+    height: 44,
+    borderRadius: 11,
+    marginBottom: 4,
   },
   brand: { color: NDMU_COLORS.white, fontSize: 25, fontWeight: '800' },
   school: { color: '#CBE3D5', fontSize: 12, marginTop: 2 },

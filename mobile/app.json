@@ -2,7 +2,8 @@
   "expo": {
     "name": "Mart-rista NDMU",
     "slug": "mart-rista-ndmu",
-    "version": "1.0.0",
+    "version": "1.0.1",
+    "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -11,10 +12,15 @@
     },
     "android": {
       "package": "ph.edu.ndmu.martrista",
-      "versionCode": 1,
+      "versionCode": 2,
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#1B4332"
-      }
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
       [
@@ -25,6 +31,11 @@
       ],
       "expo-status-bar",
       "expo-secure-store"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "39ad17ea-3e3d-429d-9fde-84b46991bacc"
+      }
+    }
   }
 }

@@ -1,0 +1,34 @@
+<mxfile host="app.diagrams.net" modified="2026-12-21T06:10:00.000Z" agent="Mart-Rista NDMU" version="24.7.17">
+  <diagram id="mart-rista-icon" name="Mart-Rista App Icon">
+    <mxGraphModel dx="1024" dy="1024" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="512" pageHeight="512" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <!-- Background Square (NDMU Forest Green) -->
+        <mxCell id="bg" value="" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fillColor=#1B4332;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="36" y="36" width="440" height="440" as="geometry" />
+        </mxCell>
+        <!-- Subtle Gold Inner Border -->
+        <mxCell id="ring" value="" style="rounded=1;arcSize=16;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#E9C46A;strokeWidth=4;opacity=75;" vertex="1" parent="1">
+          <mxGeometry x="64" y="64" width="384" height="384" as="geometry" />
+        </mxCell>
+        <!-- Minimalist M Monogram -->
+        <mxCell id="monogram" value="M" style="text;html=1;align=center;verticalAlign=middle;resizable=0;points=[];autosize=0;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=168;fontStyle=1;fontColor=#FFFFFF;letterSpacing=4;" vertex="1" parent="1">
+          <mxGeometry x="116" y="96" width="280" height="190" as="geometry" />
+        </mxCell>
+        <!-- Academic Gold Accent Divider -->
+        <mxCell id="divider" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E9C46A;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="176" y="294" width="160" height="8" as="geometry" />
+        </mxCell>
+        <!-- Minimalist Typography: MART-RISTA -->
+        <mxCell id="wordmark" value="MART-RISTA" style="text;html=1;align=center;verticalAlign=middle;resizable=0;points=[];autosize=0;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=34;fontStyle=1;fontColor=#E9C46A;letterSpacing=6;" vertex="1" parent="1">
+          <mxGeometry x="86" y="320" width="340" height="54" as="geometry" />
+        </mxCell>
+        <!-- Subtle Institutional Subtitle -->
+        <mxCell id="sub" value="NDMU" style="text;html=1;align=center;verticalAlign=middle;resizable=0;points=[];autosize=0;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=18;fontStyle=1;fontColor=#D8F3DC;letterSpacing=8;" vertex="1" parent="1">
+          <mxGeometry x="156" y="376" width="200" height="32" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
