@@ -22,9 +22,16 @@ const { registerChatSocket } = require('./sockets/chatSocket');
 const app = express();
 const server = http.createServer(app);
 
+const allowedOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const corsOriginConfig = allowedOrigins.length > 0 ? allowedOrigins : '*';
+
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: corsOriginConfig,
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
   },
 });
@@ -32,7 +39,7 @@ const io = new Server(server, {
 registerChatSocket(io);
 
 app.use(helmet());
-app.use(cors());
+app.use(cors({ origin: corsOriginConfig }));
 app.use(express.json({ limit: '1mb' }));
 app.use(generalApiLimiter);
 
