@@ -28,6 +28,8 @@ export interface DevUser {
   role: 'student' | 'admin';
   credibility_score: number;
   account_status: 'active' | 'warned' | 'suspended';
+  verification_status?: 'verified' | 'pending_admin';
+  has_password?: boolean;
   college_code: CollegeCode | null;
 }
 

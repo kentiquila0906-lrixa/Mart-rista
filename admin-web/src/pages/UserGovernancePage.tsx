@@ -9,7 +9,8 @@ export const UserGovernancePage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [modalTarget, setModalTarget] = useState<{
     user: AdminUser;
-    nextStatus: 'active' | 'warned' | 'suspended';
+    nextStatus?: 'active' | 'warned' | 'suspended';
+    verifyManual?: boolean;
   } | null>(null);
 
   const loadUsers = useCallback(async () => {
@@ -32,11 +33,15 @@ export const UserGovernancePage: React.FC = () => {
   const handleConfirmStatus = async (reason: string) => {
     if (!modalTarget) return;
     try {
-      await adminApi.updateUserStatus(modalTarget.user.user_id, modalTarget.nextStatus, reason);
+      if (modalTarget.verifyManual) {
+        await adminApi.verifyStudentManual(modalTarget.user.user_id, reason);
+      } else if (modalTarget.nextStatus) {
+        await adminApi.updateUserStatus(modalTarget.user.user_id, modalTarget.nextStatus, reason);
+      }
       setModalTarget(null);
       await loadUsers();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not update user status.');
+      setError(err instanceof Error ? err.message : 'Could not update user.');
     }
   };
 
@@ -107,14 +112,18 @@ export const UserGovernancePage: React.FC = () => {
                     <td>
                       <span
                         className={`badge ${
-                          u.account_status === 'active'
+                          u.verification_status === 'pending_admin'
+                            ? 'badge-warn'
+                            : u.account_status === 'active'
                             ? 'badge-green'
                             : u.account_status === 'warned'
                             ? 'badge-warn'
                             : 'badge-danger'
                         }`}
                       >
-                        {u.account_status.toUpperCase()}
+                        {u.verification_status === 'pending_admin'
+                          ? 'PENDING OSAS VERIFY'
+                          : u.account_status.toUpperCase()}
                       </span>
                     </td>
                     <td>
@@ -122,6 +131,15 @@ export const UserGovernancePage: React.FC = () => {
                         <span className="muted">Moderator Account</span>
                       ) : (
                         <div className="btn-row">
+                          {u.verification_status === 'pending_admin' ? (
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              onClick={() => setModalTarget({ user: u, verifyManual: true })}
+                            >
+                              Verify Student
+                            </button>
+                          ) : null}
                           {u.account_status !== 'active' ? (
                             <button
                               type="button"
@@ -162,16 +180,30 @@ export const UserGovernancePage: React.FC = () => {
 
       <ReasonModal
         open={Boolean(modalTarget)}
-        title={`Set ${modalTarget?.user.full_name || ''} to ${modalTarget?.nextStatus.toUpperCase() || ''}`}
-        description="This action updates account access immediately across REST and Socket.io and recalculates credibility."
+        title={
+          modalTarget?.verifyManual
+            ? `Verify NDMU Student: ${modalTarget.user.full_name}`
+            : `Set ${modalTarget?.user.full_name || ''} to ${modalTarget?.nextStatus?.toUpperCase() || ''}`
+        }
+        description={
+          modalTarget?.verifyManual
+            ? 'Manually approves this @ndmu.edu.ph student account (fallback when email OTP failed) and logs it to admin_audit_logs.'
+            : 'This action updates account access immediately across REST and Socket.io and recalculates credibility.'
+        }
         defaultReason={
-          modalTarget?.nextStatus === 'active'
+          modalTarget?.verifyManual
+            ? 'Verified NDMU student identity via OSAS manual check'
+            : modalTarget?.nextStatus === 'active'
             ? 'Account cleared by OSAS moderator'
             : 'Repeated off-platform contact or listing policy violation'
         }
-        confirmLabel={`Confirm ${modalTarget?.nextStatus || ''}`}
+        confirmLabel={
+          modalTarget?.verifyManual ? 'Approve & Verify Student' : `Confirm ${modalTarget?.nextStatus || ''}`
+        }
         confirmTone={
-          modalTarget?.nextStatus === 'suspended'
+          modalTarget?.verifyManual
+            ? 'primary'
+            : modalTarget?.nextStatus === 'suspended'
             ? 'danger'
             : modalTarget?.nextStatus === 'warned'
             ? 'warn'

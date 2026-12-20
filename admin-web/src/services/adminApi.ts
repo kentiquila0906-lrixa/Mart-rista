@@ -98,6 +98,9 @@ export interface AdminUser {
   full_name: string;
   student_number: string | null;
   role: 'student' | 'admin';
+  program_course?: string | null;
+  year_level?: string | null;
+  verification_status?: 'verified' | 'pending_admin';
   credibility_score: number;
   account_status: 'active' | 'warned' | 'suspended';
   created_at: string;
@@ -213,6 +216,12 @@ export const adminApi = {
     adminFetch<{ user: AdminUser }>(`/api/admin/users/${userId}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ account_status, reason }),
+    }),
+
+  verifyStudentManual: (userId: string, reason: string) =>
+    adminFetch<{ user: AdminUser }>(`/api/admin/users/${userId}/verify`, {
+      method: 'PATCH',
+      body: JSON.stringify({ reason }),
     }),
 
   getColleges: () => adminFetch<{ colleges: College[] }>('/api/academic/colleges'),

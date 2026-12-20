@@ -43,7 +43,9 @@ async function resolveAuthenticatedUser(token) {
     `SELECT u.user_id, u.email, u.full_name, u.first_name, u.last_name,
             u.program_course, u.year_level, u.college_id, u.role,
             u.credibility_score::float AS credibility_score,
-            u.account_status, col.college_code
+            u.account_status, u.verification_status,
+            (u.password_hash IS NOT NULL) AS has_password,
+            col.college_code
      FROM users u
      LEFT JOIN colleges col ON u.college_id = col.college_id
      WHERE u.user_id = $1`,
@@ -59,6 +61,11 @@ async function resolveAuthenticatedUser(token) {
   const user = result.rows[0];
   if (user.account_status === 'suspended') {
     const err = new Error('Account is suspended. Contact NDMU OSAS moderation.');
+    err.statusCode = 403;
+    throw err;
+  }
+  if (user.verification_status === 'pending_admin') {
+    const err = new Error('Account is pending NDMU OSAS verification.');
     err.statusCode = 403;
     throw err;
   }

@@ -198,15 +198,53 @@ router.get('/users', async (req, res, next) => {
 
     const result = await query(
       `SELECT u.user_id, u.email, u.full_name, u.student_number, u.role,
+              u.program_course, u.year_level, u.verification_status,
               u.credibility_score::float AS credibility_score,
               u.account_status, u.created_at, col.college_code
        FROM users u
        LEFT JOIN colleges col ON u.college_id = col.college_id
-       ORDER BY u.created_at DESC
+       ORDER BY (u.verification_status = 'pending_admin') DESC, u.created_at DESC
        LIMIT $1 OFFSET $2`,
       [limit, offset]
     );
     return res.json({ count: result.rows.length, users: result.rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.patch('/users/:userId/verify', async (req, res, next) => {
+  try {
+    const userIdCheck = z.string().uuid().safeParse(req.params.userId);
+    const bodyCheck = z
+      .object({ reason: z.string().trim().min(3).max(500) })
+      .safeParse(req.body);
+
+    if (!userIdCheck.success || !bodyCheck.success) {
+      return res.status(400).json({ error: 'Valid userId UUID and audit reason are required.' });
+    }
+
+    const updated = await query(
+      `UPDATE users
+       SET verification_status = 'verified'
+       WHERE user_id = $1
+       RETURNING user_id, email, full_name, verification_status`,
+      [userIdCheck.data]
+    );
+    if (updated.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    await writeAuditLog({
+      adminId: req.user.user_id,
+      actionType: 'verify_student_manual',
+      targetType: 'user',
+      targetId: userIdCheck.data,
+      reason: bodyCheck.data.reason,
+      metadata: { email: updated.rows[0].email },
+    });
+
+    return res.json({ user: updated.rows[0] });
   } catch (err) {
     return next(err);
   }

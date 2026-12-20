@@ -27,6 +27,8 @@ interface FieldErrors {
   programCourse?: string;
   college?: string;
   email?: string;
+  password?: string;
+  confirmPassword?: string;
   otp?: string;
 }
 
@@ -37,6 +39,7 @@ const RESEND_COOLDOWN_SECONDS = 30;
 export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
   const [step, setStep] = useState<AuthStep>('welcome');
   const [authMode, setAuthMode] = useState<'signup' | 'signin'>('signup');
+  const [signInMethod, setSignInMethod] = useState<'password' | 'otp'>('password');
 
   // Student Sign Up fields
   const [fullName, setFullName] = useState('');
@@ -47,13 +50,16 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
   const [yearDropdownOpen, setYearDropdownOpen] = useState(false);
   const [collegeDropdownOpen, setCollegeDropdownOpen] = useState(false);
 
-  // Shared Email + OTP fields
+  // Shared Email + Password + OTP fields
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState('');
   const [resendSeconds, setResendSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
 
-  // Inline validation & feedback (no intrusive alert popups)
+  // Inline validation & feedback
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [infoBanner, setInfoBanner] = useState<string | null>(null);
@@ -65,7 +71,6 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
       .catch(() => {});
   }, []);
 
-  // 30-second countdown timer for Resend OTP
   useEffect(() => {
     if (resendSeconds <= 0) return;
     const timer = setTimeout(() => setResendSeconds((s) => s - 1), 1000);
@@ -88,26 +93,41 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
     setInfoBanner(null);
   };
 
-  const sendOtp = async (mode: 'signup' | 'signin') => {
+  const validateSignupFields = (): FieldErrors => {
     const cleanedEmail = email.trim().toLowerCase();
     const errors: FieldErrors = {};
 
-    if (mode === 'signup') {
-      if (!fullName.trim()) {
-        errors.fullName = 'Please enter your full name.';
-      }
-      if (!programCourse.trim()) {
-        errors.programCourse = 'Please enter your course or program.';
-      }
-      if (colleges.length > 0 && !selectedCollegeId) {
-        errors.college = 'Please select your NDMU college.';
-      }
+    if (!fullName.trim()) errors.fullName = 'Please enter your full name.';
+    if (!programCourse.trim()) errors.programCourse = 'Please enter your course or program.';
+    if (colleges.length > 0 && !selectedCollegeId) {
+      errors.college = 'Please select your NDMU college.';
     }
-
     if (!cleanedEmail) {
       errors.email = 'Please enter your @ndmu.edu.ph email address.';
     } else if (!NDMU_EMAIL_REGEX.test(cleanedEmail)) {
       errors.email = 'Must be an official @ndmu.edu.ph email address.';
+    }
+    if (password.length < 8) {
+      errors.password = 'Password must be at least 8 characters.';
+    }
+    if (confirmPassword !== password) {
+      errors.confirmPassword = 'Passwords do not match.';
+    }
+    return errors;
+  };
+
+  const sendOtp = async (mode: 'signup' | 'signin') => {
+    const cleanedEmail = email.trim().toLowerCase();
+    let errors: FieldErrors = {};
+
+    if (mode === 'signup') {
+      errors = validateSignupFields();
+    } else {
+      if (!cleanedEmail) {
+        errors.email = 'Please enter your @ndmu.edu.ph email address.';
+      } else if (!NDMU_EMAIL_REGEX.test(cleanedEmail)) {
+        errors.email = 'Must be an official @ndmu.edu.ph email address.';
+      }
     }
 
     if (Object.keys(errors).length > 0) {
@@ -130,6 +150,67 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
       setInfoBanner(res.message);
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : 'Unable to send OTP.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleManualVerificationFallback = async () => {
+    const errors = validateSignupFields();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setStep('signup');
+      return;
+    }
+
+    setBusy(true);
+    setFormError(null);
+    setInfoBanner(null);
+    try {
+      const res = await api.signupManual({
+        email: email.trim().toLowerCase(),
+        password,
+        full_name: fullName.trim(),
+        program_course: programCourse.trim(),
+        year_level: yearLevel,
+        college_id: selectedCollegeId,
+      });
+      setStep('signin');
+      setSignInMethod('password');
+      setInfoBanner(res.message);
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Could not submit manual verification.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePasswordSignIn = async () => {
+    const cleanedEmail = email.trim().toLowerCase();
+    const errors: FieldErrors = {};
+    if (!cleanedEmail) {
+      errors.email = 'Please enter your @ndmu.edu.ph email address.';
+    } else if (!NDMU_EMAIL_REGEX.test(cleanedEmail)) {
+      errors.email = 'Must be an official @ndmu.edu.ph email address.';
+    }
+    if (password.length < 8) {
+      errors.password = 'Enter your password (at least 8 characters).';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setFormError(null);
+      return;
+    }
+
+    setBusy(true);
+    setFieldErrors({});
+    setFormError(null);
+    try {
+      const res = await api.loginWithPassword(cleanedEmail, password);
+      onAuthenticated(res.token, res.user, false);
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Sign in failed.');
     } finally {
       setBusy(false);
     }
@@ -170,6 +251,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               program_course: programCourse.trim(),
               year_level: yearLevel,
               college_id: selectedCollegeId,
+              password,
             }
           : {
               email: email.trim().toLowerCase(),
@@ -177,7 +259,6 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
             };
 
       const res = await api.verifyOtp(payload);
-      // Show App Briefing ONLY for newly signed-up students; returning Sign In goes straight in
       const shouldShowBriefing = authMode === 'signup' || res.is_new_user;
       onAuthenticated(res.token, res.user, shouldShowBriefing);
     } catch (err: unknown) {
@@ -264,7 +345,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               <Text style={styles.heading}>Create Student Account</Text>
             </View>
             <Text style={styles.sub}>
-              Enter your NDMU student details. We'll automatically send a 6-digit OTP to verify your institutional email.
+              Enter your NDMU student details and set a password. We'll send a 6-digit OTP to verify your institutional email.
             </Text>
 
             {formError ? (
@@ -414,6 +495,47 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               <Text style={styles.fieldErrorText}>{fieldErrors.email}</Text>
             ) : null}
 
+            <Text style={styles.label}>Password (min. 8 characters)</Text>
+            <View style={[styles.passwordWrap, fieldErrors.password && styles.inputError]}>
+              <TextInput
+                value={password}
+                onChangeText={(val) => {
+                  setPassword(val);
+                  clearError('password');
+                }}
+                placeholder="Create a strong password"
+                placeholderTextColor={NDMU_COLORS.textMuted}
+                secureTextEntry={!showPassword}
+                style={styles.passwordInput}
+              />
+              <Pressable onPress={() => setShowPassword((s) => !s)} hitSlop={8}>
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={18}
+                  color={NDMU_COLORS.textSecondary}
+                />
+              </Pressable>
+            </View>
+            {fieldErrors.password ? (
+              <Text style={styles.fieldErrorText}>{fieldErrors.password}</Text>
+            ) : null}
+
+            <Text style={styles.label}>Confirm Password</Text>
+            <TextInput
+              value={confirmPassword}
+              onChangeText={(val) => {
+                setConfirmPassword(val);
+                clearError('confirmPassword');
+              }}
+              placeholder="Re-enter your password"
+              placeholderTextColor={NDMU_COLORS.textMuted}
+              secureTextEntry={!showPassword}
+              style={[styles.input, fieldErrors.confirmPassword && styles.inputError]}
+            />
+            {fieldErrors.confirmPassword ? (
+              <Text style={styles.fieldErrorText}>{fieldErrors.confirmPassword}</Text>
+            ) : null}
+
             <Pressable
               onPress={() => sendOtp('signup')}
               disabled={busy}
@@ -425,10 +547,20 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
                 <Text style={styles.primaryBtnText}>Verify Email & Send 6-Digit OTP</Text>
               )}
             </Pressable>
+
+            <Pressable
+              onPress={handleManualVerificationFallback}
+              disabled={busy}
+              style={styles.secondaryBtn}
+            >
+              <Text style={styles.secondaryBtnText}>
+                OTP not working? Request OSAS Manual Verification
+              </Text>
+            </Pressable>
           </View>
         ) : null}
 
-        {/* STEP 2B: SIGN IN */}
+        {/* STEP 2B: SIGN IN (Password OR 6-Digit OTP) */}
         {step === 'signin' ? (
           <View style={styles.card}>
             <View style={styles.titleRow}>
@@ -440,9 +572,38 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               />
               <Text style={styles.heading}>Welcome Back</Text>
             </View>
-            <Text style={styles.sub}>
-              Enter your registered @ndmu.edu.ph email to receive a 6-digit sign-in code.
-            </Text>
+            <Text style={styles.sub}>Sign in with your @ndmu.edu.ph password or a 6-digit email OTP.</Text>
+
+            <View style={styles.modeRow}>
+              <Pressable
+                onPress={() => {
+                  resetMessages();
+                  setSignInMethod('password');
+                }}
+                style={[styles.modeBtn, signInMethod === 'password' && styles.modeBtnActive]}
+              >
+                <Text style={[styles.modeText, signInMethod === 'password' && styles.modeTextActive]}>
+                  Password
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  resetMessages();
+                  setSignInMethod('otp');
+                }}
+                style={[styles.modeBtn, signInMethod === 'otp' && styles.modeBtnActive]}
+              >
+                <Text style={[styles.modeText, signInMethod === 'otp' && styles.modeTextActive]}>
+                  6-Digit OTP
+                </Text>
+              </Pressable>
+            </View>
+
+            {infoBanner ? (
+              <View style={styles.infoBanner}>
+                <Text style={styles.infoBannerText}>{infoBanner}</Text>
+              </View>
+            ) : null}
 
             {formError ? (
               <View style={styles.errorBanner}>
@@ -467,17 +628,58 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               <Text style={styles.fieldErrorText}>{fieldErrors.email}</Text>
             ) : null}
 
-            <Pressable
-              onPress={() => sendOtp('signin')}
-              disabled={busy}
-              style={[styles.primaryBtn, busy && styles.disabled]}
-            >
-              {busy ? (
-                <ActivityIndicator color={NDMU_COLORS.white} />
-              ) : (
-                <Text style={styles.primaryBtnText}>Send 6-Digit Sign-In OTP</Text>
-              )}
-            </Pressable>
+            {signInMethod === 'password' ? (
+              <>
+                <Text style={styles.label}>Password</Text>
+                <View style={[styles.passwordWrap, fieldErrors.password && styles.inputError]}>
+                  <TextInput
+                    value={password}
+                    onChangeText={(val) => {
+                      setPassword(val);
+                      clearError('password');
+                    }}
+                    placeholder="Enter your password"
+                    placeholderTextColor={NDMU_COLORS.textMuted}
+                    secureTextEntry={!showPassword}
+                    style={styles.passwordInput}
+                  />
+                  <Pressable onPress={() => setShowPassword((s) => !s)} hitSlop={8}>
+                    <Ionicons
+                      name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                      size={18}
+                      color={NDMU_COLORS.textSecondary}
+                    />
+                  </Pressable>
+                </View>
+                {fieldErrors.password ? (
+                  <Text style={styles.fieldErrorText}>{fieldErrors.password}</Text>
+                ) : null}
+
+                <Pressable
+                  onPress={handlePasswordSignIn}
+                  disabled={busy}
+                  style={[styles.primaryBtn, busy && styles.disabled]}
+                >
+                  {busy ? (
+                    <ActivityIndicator color={NDMU_COLORS.white} />
+                  ) : (
+                    <Text style={styles.primaryBtnText}>Sign In</Text>
+                  )}
+                </Pressable>
+              </>
+            ) : (
+              <Pressable
+                onPress={() => sendOtp('signin')}
+                disabled={busy}
+                style={[styles.primaryBtn, busy && styles.disabled]}
+              >
+                {busy ? (
+                  <ActivityIndicator color={NDMU_COLORS.white} />
+                ) : (
+                  <Text style={styles.primaryBtnText}>Send 6-Digit Sign-In OTP</Text>
+                )}
+              </Pressable>
+            )}
 
             <Pressable
               onPress={() => {
@@ -492,7 +694,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
           </View>
         ) : null}
 
-        {/* STEP 3: 6-DIGIT OTP VERIFICATION + 30s RESEND */}
+        {/* STEP 3: 6-DIGIT OTP VERIFICATION + 30s RESEND + OSAS FALLBACK */}
         {step === 'otp' ? (
           <View style={styles.card}>
             <View style={styles.titleRow}>
@@ -564,16 +766,17 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               </Text>
             </Pressable>
 
-            <Pressable
-              onPress={() => {
-                resetMessages();
-                setStep(authMode);
-                setOtp('');
-              }}
-              style={styles.secondaryBtn}
-            >
-              <Text style={styles.secondaryBtnText}>Change @ndmu.edu.ph email</Text>
-            </Pressable>
+            {authMode === 'signup' ? (
+              <Pressable
+                onPress={handleManualVerificationFallback}
+                disabled={busy}
+                style={styles.secondaryBtn}
+              >
+                <Text style={styles.secondaryBtnText}>
+                  Still no OTP? Request OSAS Manual Verification
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </ScrollView>
@@ -623,12 +826,32 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 6,
   },
-  heading: { color: NDMU_COLORS.primary, fontSize: 18, fontWeight: '800' },
+  heading: { color: NDMU_COLORS.primary, fontSize: 18, fontWeight: '800', flex: 1 },
   sub: { color: NDMU_COLORS.textSecondary, fontSize: 12, marginTop: 4, lineHeight: 18 },
   bold: { fontWeight: '700', color: NDMU_COLORS.textPrimary },
   featureList: { marginTop: 16, gap: 10 },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   featureText: { color: NDMU_COLORS.textPrimary, fontSize: 13, fontWeight: '600', flex: 1 },
+  modeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 14,
+  },
+  modeBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: NDMU_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    backgroundColor: NDMU_COLORS.background,
+    alignItems: 'center',
+  },
+  modeBtnActive: {
+    backgroundColor: NDMU_COLORS.primary,
+    borderColor: NDMU_COLORS.primary,
+  },
+  modeText: { color: NDMU_COLORS.textSecondary, fontSize: 12, fontWeight: '700' },
+  modeTextActive: { color: NDMU_COLORS.white },
   errorBanner: {
     marginTop: 12,
     backgroundColor: NDMU_COLORS.dangerBg,
@@ -660,6 +883,21 @@ const styles = StyleSheet.create({
     borderColor: NDMU_COLORS.border,
     borderRadius: NDMU_RADIUS.sm,
     paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: NDMU_COLORS.textPrimary,
+  },
+  passwordWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: NDMU_COLORS.background,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    borderRadius: NDMU_RADIUS.sm,
+    paddingHorizontal: 12,
+  },
+  passwordInput: {
+    flex: 1,
     paddingVertical: 10,
     fontSize: 13,
     color: NDMU_COLORS.textPrimary,
@@ -748,5 +986,5 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.55 },
   primaryBtnText: { color: NDMU_COLORS.white, fontWeight: '800', fontSize: 14 },
   secondaryBtn: { marginTop: 12, alignItems: 'center', paddingVertical: 6 },
-  secondaryBtnText: { color: NDMU_COLORS.primary, fontSize: 12, fontWeight: '700' },
+  secondaryBtnText: { color: NDMU_COLORS.primary, fontSize: 12, fontWeight: '700', textAlign: 'center' },
 });

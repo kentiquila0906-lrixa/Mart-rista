@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,10 +21,16 @@ interface Props {
 }
 
 export const MyActivityScreen: React.FC<Props> = ({ authToken, currentUser, onOpenListing }) => {
-  const [subTab, setSubTab] = useState<'listings' | 'meetups'>('listings');
+  const [subTab, setSubTab] = useState<'listings' | 'meetups' | 'security'>('listings');
   const [myListings, setMyListings] = useState<ListingSummary[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
+  const [currentPw, setCurrentPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSuccess, setPwSuccess] = useState<string | null>(null);
 
   const loadActivity = useCallback(async () => {
     setLoading(true);
@@ -61,6 +68,38 @@ export const MyActivityScreen: React.FC<Props> = ({ authToken, currentUser, onOp
         },
       },
     ]);
+  };
+
+  const handleChangePassword = async () => {
+    setPwError(null);
+    setPwSuccess(null);
+    if (newPw.length < 8) {
+      setPwError('New password must be at least 8 characters.');
+      return;
+    }
+    if (newPw !== confirmPw) {
+      setPwError('New passwords do not match.');
+      return;
+    }
+
+    setPwBusy(true);
+    try {
+      const res = await api.changePassword(
+        {
+          current_password: currentPw || undefined,
+          new_password: newPw,
+        },
+        authToken
+      );
+      setPwSuccess(res.message);
+      setCurrentPw('');
+      setNewPw('');
+      setConfirmPw('');
+    } catch (err: unknown) {
+      setPwError(err instanceof Error ? err.message : 'Could not update password.');
+    } finally {
+      setPwBusy(false);
+    }
   };
 
   return (
@@ -110,12 +149,80 @@ export const MyActivityScreen: React.FC<Props> = ({ authToken, currentUser, onOp
           style={[styles.segmentBtn, subTab === 'meetups' && styles.segmentActive]}
         >
           <Text style={[styles.segmentText, subTab === 'meetups' && styles.segmentTextActive]}>
-            My Meetups ({transactions.length})
+            Meetups ({transactions.length})
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setSubTab('security')}
+          style={[styles.segmentBtn, subTab === 'security' && styles.segmentActive]}
+        >
+          <Text style={[styles.segmentText, subTab === 'security' && styles.segmentTextActive]}>
+            Password
           </Text>
         </Pressable>
       </View>
 
-      {loading ? (
+      {subTab === 'security' ? (
+        <View style={styles.pwCard}>
+          <Text style={styles.pwHeading}>
+            {currentUser.has_password ? 'Change Password' : 'Set Account Password'}
+          </Text>
+          <Text style={styles.pwSub}>
+            {currentUser.has_password
+              ? 'Update your password for quick @ndmu.edu.ph sign-in.'
+              : 'Your account currently uses OTP only. Set a password so you can also sign in anytime even if email OTP is unavailable.'}
+          </Text>
+          {pwError ? (
+            <View style={styles.pwErrBox}>
+              <Text style={styles.pwErrText}>{pwError}</Text>
+            </View>
+          ) : null}
+          {pwSuccess ? (
+            <View style={styles.pwOkBox}>
+              <Text style={styles.pwOkText}>{pwSuccess}</Text>
+            </View>
+          ) : null}
+          {currentUser.has_password ? (
+            <TextInput
+              value={currentPw}
+              onChangeText={setCurrentPw}
+              placeholder="Current password"
+              placeholderTextColor={NDMU_COLORS.textMuted}
+              secureTextEntry
+              style={styles.pwInput}
+            />
+          ) : null}
+          <TextInput
+            value={newPw}
+            onChangeText={setNewPw}
+            placeholder="New password (min. 8 characters)"
+            placeholderTextColor={NDMU_COLORS.textMuted}
+            secureTextEntry
+            style={styles.pwInput}
+          />
+          <TextInput
+            value={confirmPw}
+            onChangeText={setConfirmPw}
+            placeholder="Confirm new password"
+            placeholderTextColor={NDMU_COLORS.textMuted}
+            secureTextEntry
+            style={styles.pwInput}
+          />
+          <Pressable
+            onPress={handleChangePassword}
+            disabled={pwBusy}
+            style={[styles.pwBtn, pwBusy && { opacity: 0.6 }]}
+          >
+            {pwBusy ? (
+              <ActivityIndicator color={NDMU_COLORS.white} />
+            ) : (
+              <Text style={styles.pwBtnText}>
+                {currentUser.has_password ? 'Update Password' : 'Save Password'}
+              </Text>
+            )}
+          </Pressable>
+        </View>
+      ) : loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={NDMU_COLORS.primary} />
         </View>
@@ -273,4 +380,51 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 28,
   },
+  pwCard: {
+    marginHorizontal: NDMU_SPACING.md,
+    backgroundColor: NDMU_COLORS.surface,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    borderRadius: NDMU_RADIUS.md,
+    padding: NDMU_SPACING.lg,
+  },
+  pwHeading: { color: NDMU_COLORS.primary, fontWeight: '800', fontSize: 15 },
+  pwSub: { color: NDMU_COLORS.textSecondary, fontSize: 12, marginTop: 4, marginBottom: 10 },
+  pwInput: {
+    backgroundColor: NDMU_COLORS.background,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    borderRadius: NDMU_RADIUS.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: NDMU_COLORS.textPrimary,
+    marginTop: 8,
+  },
+  pwBtn: {
+    marginTop: 14,
+    backgroundColor: NDMU_COLORS.primary,
+    paddingVertical: 12,
+    borderRadius: NDMU_RADIUS.sm,
+    alignItems: 'center',
+  },
+  pwBtnText: { color: NDMU_COLORS.white, fontWeight: '700', fontSize: 13 },
+  pwErrBox: {
+    backgroundColor: NDMU_COLORS.dangerBg,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.dangerBorder,
+    borderRadius: NDMU_RADIUS.sm,
+    padding: 8,
+    marginBottom: 6,
+  },
+  pwErrText: { color: NDMU_COLORS.dangerText, fontSize: 12, fontWeight: '600' },
+  pwOkBox: {
+    backgroundColor: NDMU_COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.primary,
+    borderRadius: NDMU_RADIUS.sm,
+    padding: 8,
+    marginBottom: 6,
+  },
+  pwOkText: { color: NDMU_COLORS.primary, fontSize: 12, fontWeight: '600' },
 });

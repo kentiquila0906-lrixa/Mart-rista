@@ -33,7 +33,41 @@ const verifyOtpSchema = z.object({
   program_course: z.string().trim().min(2).max(120).optional(),
   year_level: z.string().trim().min(1).max(20).optional(),
   college_id: z.string().uuid().optional(),
+  password: z.string().min(8, 'Password must be at least 8 characters.').max(128).optional(),
 });
+
+const studentLoginSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(NDMU_EMAIL_REGEX, 'Only official @ndmu.edu.ph email addresses are allowed.'),
+  password: z.string().min(8, 'Password must be at least 8 characters.').max(128),
+});
+
+const manualSignupSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(NDMU_EMAIL_REGEX, 'Only official @ndmu.edu.ph email addresses are allowed.'),
+  password: z.string().min(8, 'Password must be at least 8 characters.').max(128),
+  full_name: z.string().trim().min(2).max(120),
+  program_course: z.string().trim().min(2).max(120),
+  year_level: z.string().trim().min(1).max(20),
+  college_id: z.string().uuid().optional(),
+});
+
+const changePasswordSchema = z.object({
+  current_password: z.string().min(1).max(128).optional(),
+  new_password: z.string().min(8, 'New password must be at least 8 characters.').max(128),
+});
+
+function hashScryptPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
 
 function hashOtp(email, otpCode) {
   const secret = process.env.JWT_SECRET || '';
@@ -130,7 +164,17 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res, next) => {
       });
     }
 
-    const { email, otp, first_name, last_name, full_name, program_course, year_level, college_id } = parsed.data;
+    const {
+      email,
+      otp,
+      first_name,
+      last_name,
+      full_name,
+      program_course,
+      year_level,
+      college_id,
+      password,
+    } = parsed.data;
 
     const otpRes = await query(
       `SELECT otp_id, otp_hash, attempts, locked, expires_at
@@ -182,7 +226,9 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res, next) => {
       `SELECT u.user_id, u.email, u.full_name, u.first_name, u.last_name,
               u.program_course, u.year_level, u.college_id, u.role,
               u.credibility_score::float AS credibility_score,
-              u.account_status, col.college_code
+              u.account_status, u.verification_status,
+              (u.password_hash IS NOT NULL) AS has_password,
+              col.college_code
        FROM users u
        LEFT JOIN colleges col ON u.college_id = col.college_id
        WHERE u.email = $1`,
@@ -197,10 +243,11 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res, next) => {
           : full_name || deriveNameFromEmail(email);
       const safeFirst = first_name || combinedName.split(' ')[0];
       const safeLast = last_name || combinedName.split(' ').slice(1).join(' ') || null;
+      const passwordHash = password ? hashScryptPassword(password) : null;
 
       const inserted = await query(
-        `INSERT INTO users (email, full_name, first_name, last_name, program_course, year_level, college_id, role)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'student')
+        `INSERT INTO users (email, full_name, first_name, last_name, program_course, year_level, college_id, role, password_hash, verification_status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'student', $8, 'verified')
          RETURNING user_id`,
         [
           email,
@@ -210,18 +257,27 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res, next) => {
           program_course || null,
           year_level || null,
           college_id || null,
+          passwordHash,
         ]
       );
       userRes = await query(
         `SELECT u.user_id, u.email, u.full_name, u.first_name, u.last_name,
                 u.program_course, u.year_level, u.college_id, u.role,
                 u.credibility_score::float AS credibility_score,
-                u.account_status, col.college_code
+                u.account_status, u.verification_status,
+                (u.password_hash IS NOT NULL) AS has_password,
+                col.college_code
          FROM users u
          LEFT JOIN colleges col ON u.college_id = col.college_id
          WHERE u.user_id = $1`,
         [inserted.rows[0].user_id]
       );
+    } else if (userRes.rows[0].verification_status === 'pending_admin') {
+      await query(
+        `UPDATE users SET verification_status = 'verified' WHERE user_id = $1`,
+        [userRes.rows[0].user_id]
+      );
+      userRes.rows[0].verification_status = 'verified';
     }
 
     const user = userRes.rows[0];
@@ -286,6 +342,132 @@ router.post('/admin-login', otpVerifyLimiter, async (req, res, next) => {
     const { password_hash: _omit, ...safeUser } = adminRow;
     const token = signUserToken(safeUser);
     return res.json({ token, user: safeUser });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/login', otpVerifyLimiter, async (req, res, next) => {
+  try {
+    const parsed = studentLoginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid credentials.' });
+    }
+
+    const { email, password } = parsed.data;
+    const userRes = await query(
+      `SELECT u.user_id, u.email, u.full_name, u.first_name, u.last_name,
+              u.program_course, u.year_level, u.college_id, u.role,
+              u.credibility_score::float AS credibility_score,
+              u.account_status, u.verification_status, u.password_hash,
+              col.college_code
+       FROM users u
+       LEFT JOIN colleges col ON u.college_id = col.college_id
+       WHERE u.email = $1`,
+      [email]
+    );
+
+    if (userRes.rows.length === 0) {
+      return res.status(401).json({ error: 'Invalid @ndmu.edu.ph email or password.' });
+    }
+
+    const row = userRes.rows[0];
+    if (row.account_status === 'suspended') {
+      return res.status(403).json({ error: 'Account is suspended. Contact NDMU OSAS moderation.' });
+    }
+    if (row.verification_status === 'pending_admin') {
+      return res.status(403).json({
+        error: 'Your account is pending NDMU OSAS manual verification. Please wait for moderator approval or verify via 6-digit OTP.',
+      });
+    }
+    if (!row.password_hash) {
+      return res.status(400).json({
+        error: 'No password set on this account yet. Sign in using 6-Digit OTP, then set a password in your Activity tab.',
+      });
+    }
+    if (!verifyScryptPassword(password, row.password_hash)) {
+      return res.status(401).json({ error: 'Invalid @ndmu.edu.ph email or password.' });
+    }
+
+    const { password_hash: _omit, ...safeUser } = row;
+    const token = signUserToken(safeUser);
+    return res.json({
+      token,
+      user: { ...safeUser, has_password: true },
+      is_new_user: false,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Fallback verification when SMTP/OTP delivery is unavailable: queues account for OSAS Admin approval
+router.post('/signup-manual', otpRequestLimiter, async (req, res, next) => {
+  try {
+    const parsed = manualSignupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid registration details.' });
+    }
+
+    const { email, password, full_name, program_course, year_level, college_id } = parsed.data;
+    const existing = await query(`SELECT user_id FROM users WHERE email = $1`, [email]);
+    if (existing.rows.length > 0) {
+      return res.status(409).json({
+        error: 'This @ndmu.edu.ph email is already registered. Please Sign In instead.',
+      });
+    }
+
+    const firstName = full_name.split(' ')[0];
+    const lastName = full_name.split(' ').slice(1).join(' ') || null;
+    const passwordHash = hashScryptPassword(password);
+
+    const inserted = await query(
+      `INSERT INTO users (email, full_name, first_name, last_name, program_course, year_level, college_id, role, password_hash, verification_status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'student', $8, 'pending_admin')
+       RETURNING user_id, email, full_name, verification_status`,
+      [email, full_name, firstName, lastName, program_course, year_level, college_id || null, passwordHash]
+    );
+
+    return res.status(201).json({
+      submitted: true,
+      user: inserted.rows[0],
+      message:
+        'Your registration has been queued for NDMU OSAS manual verification. Once approved by a moderator, sign in with your @ndmu.edu.ph email and password.',
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/change-password', requireAuth, async (req, res, next) => {
+  try {
+    const parsed = changePasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid password payload.' });
+    }
+
+    const { current_password, new_password } = parsed.data;
+    const userRes = await query(
+      `SELECT password_hash FROM users WHERE user_id = $1`,
+      [req.user.user_id]
+    );
+    const existingHash = userRes.rows[0]?.password_hash;
+
+    if (existingHash) {
+      if (!current_password || !verifyScryptPassword(current_password, existingHash)) {
+        return res.status(400).json({ error: 'Current password is incorrect.' });
+      }
+    }
+
+    const newHash = hashScryptPassword(new_password);
+    await query(`UPDATE users SET password_hash = $1 WHERE user_id = $2`, [newHash, req.user.user_id]);
+
+    return res.json({
+      updated: true,
+      message: existingHash
+        ? 'Password changed successfully.'
+        : 'Password set successfully. You can now sign in with email and password.',
+    });
   } catch (err) {
     return next(err);
   }
