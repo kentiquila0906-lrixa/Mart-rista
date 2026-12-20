@@ -1,0 +1,307 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { api } from '../services/api';
+import { compressAndUploadImage } from '../services/cloudinary';
+import { CONDITION_TAGS, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
+import { ConditionTag, Course } from '../types';
+
+interface Props {
+  devUserId: string;
+  isOffline: boolean;
+  onCreated: () => void;
+}
+
+export const CreateListingScreen: React.FC<Props> = ({ devUserId, isOffline, onCreated }) => {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [price, setPrice] = useState('');
+  const [conditionTag, setConditionTag] = useState<ConditionTag>('Good');
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const [localImageUri, setLocalImageUri] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    api
+      .getCourses()
+      .then((res) => setCourses(res.courses))
+      .catch(() => {});
+  }, []);
+
+  const pickPhoto = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission needed', 'Please allow photo access to attach a listing image.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets[0]?.uri) {
+      setLocalImageUri(result.assets[0].uri);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (isOffline) {
+      Alert.alert('Offline', 'Reconnect to the network before posting a new listing.');
+      return;
+    }
+    const numericPrice = Number(price);
+    if (title.trim().length < 3 || description.trim().length < 5 || Number.isNaN(numericPrice) || numericPrice < 0) {
+      Alert.alert('Check fields', 'Enter a valid title (3+ chars), description (5+ chars), and PHP price.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      let imageUrl: string | null = null;
+      if (localImageUri) {
+        imageUrl = await compressAndUploadImage(localImageUri, devUserId);
+      }
+
+      const res = await api.createListing(
+        {
+          title: title.trim(),
+          description: description.trim(),
+          price: numericPrice,
+          condition_tag: conditionTag,
+          course_id: selectedCourseId,
+          image_url: imageUrl,
+        },
+        devUserId
+      );
+
+      const flaggedNote =
+        res.listing.status === 'flagged'
+          ? '\n\nNote: This listing was flagged by Gemini anomaly screening for OSAS review.'
+          : '';
+
+      Alert.alert('Listing Posted', `Your course material is now submitted.${flaggedNote}`);
+      setTitle('');
+      setDescription('');
+      setPrice('');
+      setLocalImageUri(null);
+      setSelectedCourseId(null);
+      onCreated();
+    } catch (err: unknown) {
+      Alert.alert('Upload Failed', err instanceof Error ? err.message : 'Could not post listing.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Text style={styles.heading}>Post an Item</Text>
+      <Text style={styles.sub}>Course materials or campus community items • Photos auto-compressed to 1080px JPEG.</Text>
+
+      <Text style={styles.label}>Title</Text>
+      <TextInput
+        value={title}
+        onChangeText={setTitle}
+        placeholder="e.g. Casio fx-991ES PLUS Calculator"
+        placeholderTextColor={NDMU_COLORS.textMuted}
+        style={styles.input}
+      />
+
+      <Text style={styles.label}>Description</Text>
+      <TextInput
+        value={description}
+        onChangeText={setDescription}
+        placeholder="Condition notes, edition, included accessories..."
+        placeholderTextColor={NDMU_COLORS.textMuted}
+        style={[styles.input, styles.textArea]}
+        multiline
+      />
+
+      <Text style={styles.label}>Price (PHP)</Text>
+      <TextInput
+        value={price}
+        onChangeText={setPrice}
+        placeholder="e.g. 450"
+        placeholderTextColor={NDMU_COLORS.textMuted}
+        keyboardType="numeric"
+        style={styles.input}
+      />
+
+      <Text style={styles.label}>Condition</Text>
+      <View style={styles.chipWrap}>
+        {CONDITION_TAGS.map((tag) => {
+          const active = conditionTag === tag;
+          return (
+            <Pressable
+              key={tag}
+              onPress={() => setConditionTag(tag)}
+              style={[styles.chip, active && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>{tag}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Text style={styles.label}>Optional NDMU Course Code</Text>
+      <View style={styles.chipWrap}>
+        <Pressable
+          onPress={() => setSelectedCourseId(null)}
+          style={[styles.chip, selectedCourseId === null && styles.chipActive]}
+        >
+          <Text style={[styles.chipText, selectedCourseId === null && styles.chipTextActive]}>None</Text>
+        </Pressable>
+        {courses.slice(0, 12).map((c) => {
+          const active = selectedCourseId === c.course_id;
+          return (
+            <Pressable
+              key={c.course_id}
+              onPress={() => setSelectedCourseId(active ? null : c.course_id)}
+              style={[styles.chip, active && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.course_code}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Text style={styles.label}>Item Photo (Optional)</Text>
+      <Pressable onPress={pickPhoto} style={styles.photoBtn}>
+        <Text style={styles.photoBtnText}>
+          {localImageUri ? 'Change Selected Photo' : 'Pick Photo from Gallery'}
+        </Text>
+      </Pressable>
+      {localImageUri ? (
+        <Image source={{ uri: localImageUri }} style={styles.preview} resizeMode="cover" />
+      ) : null}
+
+      <Pressable
+        onPress={handleSubmit}
+        disabled={submitting || isOffline}
+        style={[styles.submitBtn, (submitting || isOffline) && styles.submitDisabled]}
+      >
+        {submitting ? (
+          <ActivityIndicator color={NDMU_COLORS.white} />
+        ) : (
+          <Text style={styles.submitText}>Publish Listing</Text>
+        )}
+      </Pressable>
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: NDMU_COLORS.background,
+  },
+  content: {
+    padding: NDMU_SPACING.lg,
+    paddingBottom: 36,
+  },
+  heading: {
+    color: NDMU_COLORS.primary,
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  sub: {
+    color: NDMU_COLORS.textSecondary,
+    fontSize: 12,
+    marginTop: 4,
+    marginBottom: NDMU_SPACING.md,
+  },
+  label: {
+    color: NDMU_COLORS.textPrimary,
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: NDMU_SPACING.md,
+    marginBottom: 6,
+  },
+  input: {
+    backgroundColor: NDMU_COLORS.surface,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    borderRadius: NDMU_RADIUS.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: NDMU_COLORS.textPrimary,
+  },
+  textArea: {
+    minHeight: 84,
+    textAlignVertical: 'top',
+  },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: NDMU_RADIUS.pill,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    backgroundColor: NDMU_COLORS.surface,
+  },
+  chipActive: {
+    backgroundColor: NDMU_COLORS.primary,
+    borderColor: NDMU_COLORS.primary,
+  },
+  chipText: {
+    color: NDMU_COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  chipTextActive: {
+    color: NDMU_COLORS.white,
+  },
+  photoBtn: {
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.primary,
+    borderStyle: 'dashed',
+    borderRadius: NDMU_RADIUS.sm,
+    paddingVertical: 12,
+    alignItems: 'center',
+    backgroundColor: NDMU_COLORS.primarySoft,
+  },
+  photoBtnText: {
+    color: NDMU_COLORS.primary,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  preview: {
+    width: '100%',
+    height: 170,
+    borderRadius: NDMU_RADIUS.sm,
+    marginTop: 10,
+  },
+  submitBtn: {
+    marginTop: 22,
+    backgroundColor: NDMU_COLORS.primary,
+    paddingVertical: 14,
+    borderRadius: NDMU_RADIUS.md,
+    alignItems: 'center',
+  },
+  submitDisabled: {
+    opacity: 0.6,
+  },
+  submitText: {
+    color: NDMU_COLORS.white,
+    fontWeight: '800',
+    fontSize: 14,
+  },
+});

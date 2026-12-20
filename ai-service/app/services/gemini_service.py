@@ -109,13 +109,15 @@ def screen_listing_anomaly(
     """
     prompt = (
         "You are a safety moderator for the Notre Dame of Marbel University (NDMU) "
-        "student course materials marketplace. Evaluate the following listing ONLY for:\n"
+        "closed-loop student community marketplace (course materials and everyday campus items). "
+        "Evaluate the following listing ONLY for:\n"
         "1. Prohibited campus items (weapons, drugs, alcohol, vapes, exam answer leaks, "
         "academic cheating services, pirated software/PDFs).\n"
         "2. Counterfeit or scam indicators.\n"
         "3. Deceptive or absurdly anomalous pricing for a student item (PHP currency).\n\n"
-        "Legitimate textbooks, lab coats, calculators, drafting tools, uniforms, and study kits "
-        "should receive a low anomaly_score (0.00 to 0.25).\n\n"
+        "Legitimate textbooks, lab coats, calculators, drafting tools, uniforms, study kits, "
+        "as well as everyday student community items (campus snacks/food, dorm essentials, "
+        "gadgets, accessories, student merch) should receive a low anomaly_score (0.00 to 0.25).\n\n"
         "Return strict JSON with exactly two keys:\n"
         '  "anomaly_score": number between 0.00 and 1.00,\n'
         '  "anomaly_reason": short string if anomaly_score >= 0.40 else null\n\n'

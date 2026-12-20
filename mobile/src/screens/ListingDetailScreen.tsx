@@ -1,0 +1,479 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { api } from '../services/api';
+import {
+  MEETUP_ZONES,
+  NDMU_COLORS,
+  NDMU_RADIUS,
+  NDMU_SPACING,
+  PAYMENT_MODES,
+} from '../theme/ndmuTheme';
+import { ChatRoom, ListingDetail, MeetupZone, PaymentMode, Transaction } from '../types';
+
+interface Props {
+  listingId: string;
+  devUserId: string;
+  isOffline: boolean;
+  onBack: () => void;
+  onOpenChat: (room: ChatRoom, listingTitle: string) => void;
+}
+
+export const ListingDetailScreen: React.FC<Props> = ({
+  listingId,
+  devUserId,
+  isOffline,
+  onBack,
+  onOpenChat,
+}) => {
+  const [listing, setListing] = useState<ListingDetail | null>(null);
+  const [activeTx, setActiveTx] = useState<Transaction | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [meetupZone, setMeetupZone] = useState<MeetupZone>('Library Lobby');
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash on Meetup');
+  const [ratingScore, setRatingScore] = useState<number>(5);
+  const [ratingComment, setRatingComment] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [detailRes, txRes] = await Promise.all([
+        api.getListingDetail(listingId, devUserId),
+        api.getTransactions(devUserId),
+      ]);
+      setListing(detailRes.listing);
+      const foundTx = txRes.transactions.find(
+        (t) => t.listing_id === listingId && t.status !== 'cancelled'
+      );
+      setActiveTx(foundTx || null);
+    } catch (err: unknown) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load listing.');
+    } finally {
+      setLoading(false);
+    }
+  }, [listingId, devUserId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleStartChat = async () => {
+    if (!listing || isOffline) return;
+    setBusy(true);
+    try {
+      const res = await api.createOrGetChatRoom(listing.listing_id, devUserId);
+      onOpenChat(res.room, listing.title);
+    } catch (err: unknown) {
+      Alert.alert('Chat Error', err instanceof Error ? err.message : 'Unable to open chat.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleScheduleMeetup = async () => {
+    if (!listing || isOffline) return;
+    setBusy(true);
+    try {
+      const res = await api.createTransaction(
+        {
+          listing_id: listing.listing_id,
+          meetup_zone: meetupZone,
+          payment_mode: paymentMode,
+        },
+        devUserId
+      );
+      setActiveTx(res.transaction);
+      await loadData();
+      Alert.alert(
+        'Campus Meetup Scheduled',
+        `Reserved at ${meetupZone} (${paymentMode}). Both Buyer and Seller must confirm handoff to complete.`
+      );
+    } catch (err: unknown) {
+      Alert.alert('Meetup Error', err instanceof Error ? err.message : 'Could not schedule meetup.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmHandoff = async () => {
+    if (!activeTx || isOffline) return;
+    setBusy(true);
+    try {
+      const res = await api.confirmTransaction(activeTx.transaction_id, devUserId);
+      setActiveTx(res.transaction);
+      await loadData();
+      if (res.transaction.status === 'completed') {
+        Alert.alert('Transaction Completed', 'Both peers confirmed! Listing is now marked sold.');
+      } else {
+        Alert.alert('Confirmation Recorded', 'Waiting for the other student to confirm handoff.');
+      }
+    } catch (err: unknown) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Could not confirm handoff.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSubmitRating = async () => {
+    if (!activeTx || isOffline) return;
+    setBusy(true);
+    try {
+      await api.rateTransaction(
+        activeTx.transaction_id,
+        { score: ratingScore, comment: ratingComment.trim() || undefined },
+        devUserId
+      );
+      Alert.alert('Rating Submitted', 'Peer credibility score has been recalculated.');
+      setRatingComment('');
+    } catch (err: unknown) {
+      Alert.alert('Rating Error', err instanceof Error ? err.message : 'Could not submit rating.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={NDMU_COLORS.primary} />
+      </View>
+    );
+  }
+
+  if (!listing) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.muted}>Listing not found.</Text>
+        <Pressable onPress={onBack} style={styles.backPill}>
+          <Text style={styles.backPillText}>Go Back</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const isSeller = listing.seller_id === devUserId;
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Pressable onPress={onBack} style={styles.backRow}>
+        <Text style={styles.backText}>← Back to Catalog</Text>
+      </Pressable>
+
+      {listing.image_url ? (
+        <Image source={{ uri: listing.image_url }} style={styles.heroImage} resizeMode="cover" />
+      ) : (
+        <View style={styles.heroPlaceholder}>
+          <Text style={styles.heroCode}>{listing.course_code || listing.college_code || 'NDMU'}</Text>
+          <Text style={styles.heroSub}>Verified Campus Course Material</Text>
+        </View>
+      )}
+
+      <View style={styles.card}>
+        <View style={styles.badgeRow}>
+          {listing.college_code ? (
+            <View style={styles.greenBadge}>
+              <Text style={styles.greenBadgeText}>{listing.college_code}</Text>
+            </View>
+          ) : null}
+          {listing.course_code ? (
+            <View style={styles.softBadge}>
+              <Text style={styles.softBadgeText}>{listing.course_code}</Text>
+            </View>
+          ) : null}
+          <View style={styles.softBadge}>
+            <Text style={styles.softBadgeText}>{listing.condition_tag}</Text>
+          </View>
+          <View style={styles.goldBadge}>
+            <Text style={styles.goldBadgeText}>{listing.status.toUpperCase()}</Text>
+          </View>
+        </View>
+
+        <Text style={styles.title}>{listing.title}</Text>
+        <Text style={styles.price}>PHP {Number(listing.price).toFixed(2)}</Text>
+        <Text style={styles.description}>{listing.description}</Text>
+
+        <View style={styles.sellerRow}>
+          <View>
+            <Text style={styles.sellerName}>{listing.seller_name}</Text>
+            <Text style={styles.verifiedText}>Verified @ndmu.edu.ph Student</Text>
+          </View>
+          <View style={styles.goldBadge}>
+            <Text style={styles.goldBadgeText}>★ {Number(listing.credibility_score).toFixed(2)}</Text>
+          </View>
+        </View>
+
+        {!isSeller ? (
+          <Pressable
+            onPress={handleStartChat}
+            disabled={busy || isOffline}
+            style={styles.chatBtn}
+          >
+            <Text style={styles.chatBtnText}>Message Seller (Listing-Bound Chat)</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {/* Zero-Commission NDMU Campus Meetup Settlement */}
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>NDMU On-Campus Meetup & Settlement</Text>
+        <Text style={styles.zeroFeeText}>0% Platform Commission • Direct Peer-to-Peer Handoff</Text>
+
+        {!activeTx && !isSeller && listing.status === 'available' ? (
+          <>
+            <Text style={styles.fieldLabel}>Sanctioned NDMU Meetup Zone</Text>
+            <View style={styles.chipWrap}>
+              {MEETUP_ZONES.map((zone) => {
+                const active = meetupZone === zone;
+                return (
+                  <Pressable
+                    key={zone}
+                    onPress={() => setMeetupZone(zone)}
+                    style={[styles.chip, active && styles.chipGoldActive]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipGoldTextActive]}>{zone}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.fieldLabel}>Payment Mode</Text>
+            <View style={styles.chipWrap}>
+              {PAYMENT_MODES.map((mode) => {
+                const active = paymentMode === mode;
+                return (
+                  <Pressable
+                    key={mode}
+                    onPress={() => setPaymentMode(mode)}
+                    style={[styles.chip, active && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{mode}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {paymentMode === 'QR Ph' ? (
+              <View style={styles.qrInfoBox}>
+                <Text style={styles.qrInfoTitle}>QR Ph Direct Transfer (GCash / Maya)</Text>
+                <Text style={styles.qrInfoBody}>
+                  Scan the seller's personal QR Ph code in person during the campus meetup. Mart-rista never holds escrow funds.
+                </Text>
+              </View>
+            ) : null}
+
+            <Pressable
+              onPress={handleScheduleMeetup}
+              disabled={busy || isOffline}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText}>Reserve & Schedule Campus Meetup</Text>
+            </Pressable>
+          </>
+        ) : null}
+
+        {activeTx ? (
+          <View style={styles.txBox}>
+            <Text style={styles.txLine}>Zone: {activeTx.meetup_zone}</Text>
+            <Text style={styles.txLine}>Payment: {activeTx.payment_mode}</Text>
+            <Text style={styles.txLine}>Status: {activeTx.status.toUpperCase()}</Text>
+            <Text style={styles.txLine}>
+              Buyer Confirmed: {activeTx.buyer_confirmed ? 'Yes' : 'Pending'} | Seller Confirmed:{' '}
+              {activeTx.seller_confirmed ? 'Yes' : 'Pending'}
+            </Text>
+
+            {activeTx.status === 'pending' ? (
+              <Pressable
+                onPress={handleConfirmHandoff}
+                disabled={busy || isOffline}
+                style={styles.primaryBtn}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {isSeller ? 'Confirm Payment Received' : 'Confirm Item Received'}
+                </Text>
+              </Pressable>
+            ) : null}
+
+            {activeTx.status === 'completed' ? (
+              <View style={styles.rateBox}>
+                <Text style={styles.fieldLabel}>Rate Peer (1–5 Stars)</Text>
+                <View style={styles.chipWrap}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Pressable
+                      key={star}
+                      onPress={() => setRatingScore(star)}
+                      style={[styles.chip, ratingScore === star && styles.chipGoldActive]}
+                    >
+                      <Text style={[styles.chipText, ratingScore === star && styles.chipGoldTextActive]}>
+                        ★ {star}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <TextInput
+                  value={ratingComment}
+                  onChangeText={setRatingComment}
+                  placeholder="Optional meetup feedback..."
+                  placeholderTextColor={NDMU_COLORS.textMuted}
+                  style={styles.commentInput}
+                />
+                <Pressable
+                  onPress={handleSubmitRating}
+                  disabled={busy || isOffline}
+                  style={styles.primaryBtn}
+                >
+                  <Text style={styles.primaryBtnText}>Submit Peer Rating</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {!activeTx && isSeller ? (
+          <Text style={styles.muted}>
+            Switch to the Buyer dev account in the top pill to test reserving and confirming this listing.
+          </Text>
+        ) : null}
+      </View>
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: NDMU_COLORS.background },
+  content: { padding: NDMU_SPACING.md, paddingBottom: 32 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  backRow: { marginBottom: NDMU_SPACING.sm },
+  backText: { color: NDMU_COLORS.primary, fontWeight: '700', fontSize: 13 },
+  backPill: {
+    marginTop: 12,
+    backgroundColor: NDMU_COLORS.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: NDMU_RADIUS.sm,
+  },
+  backPillText: { color: NDMU_COLORS.white, fontWeight: '700' },
+  heroImage: {
+    width: '100%',
+    height: 200,
+    borderRadius: NDMU_RADIUS.md,
+    backgroundColor: NDMU_COLORS.primarySoft,
+    marginBottom: NDMU_SPACING.md,
+  },
+  heroPlaceholder: {
+    width: '100%',
+    height: 140,
+    borderRadius: NDMU_RADIUS.md,
+    backgroundColor: NDMU_COLORS.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: NDMU_SPACING.md,
+  },
+  heroCode: { color: NDMU_COLORS.primary, fontSize: 22, fontWeight: '800' },
+  heroSub: { color: NDMU_COLORS.textSecondary, fontSize: 12, marginTop: 4 },
+  card: {
+    backgroundColor: NDMU_COLORS.surface,
+    borderRadius: NDMU_RADIUS.md,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    padding: NDMU_SPACING.lg,
+    marginBottom: NDMU_SPACING.md,
+  },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
+  greenBadge: { backgroundColor: NDMU_COLORS.primary, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
+  greenBadgeText: { color: NDMU_COLORS.white, fontSize: 10, fontWeight: '700' },
+  softBadge: { backgroundColor: NDMU_COLORS.primarySoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
+  softBadgeText: { color: NDMU_COLORS.primary, fontSize: 10, fontWeight: '700' },
+  goldBadge: {
+    backgroundColor: NDMU_COLORS.goldSoft,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.goldBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: NDMU_RADIUS.pill,
+  },
+  goldBadgeText: { color: '#855D00', fontSize: 10, fontWeight: '700' },
+  title: { color: NDMU_COLORS.textPrimary, fontSize: 17, fontWeight: '800' },
+  price: { color: NDMU_COLORS.primary, fontSize: 19, fontWeight: '800', marginTop: 4 },
+  description: { color: NDMU_COLORS.textSecondary, fontSize: 13, lineHeight: 19, marginTop: 8 },
+  sellerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: NDMU_COLORS.border,
+  },
+  sellerName: { color: NDMU_COLORS.textPrimary, fontWeight: '700', fontSize: 13 },
+  verifiedText: { color: NDMU_COLORS.primary, fontSize: 11, fontWeight: '600', marginTop: 2 },
+  chatBtn: {
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.primary,
+    backgroundColor: NDMU_COLORS.primarySoft,
+    paddingVertical: 11,
+    borderRadius: NDMU_RADIUS.sm,
+    alignItems: 'center',
+  },
+  chatBtnText: { color: NDMU_COLORS.primary, fontWeight: '700', fontSize: 13 },
+  sectionTitle: { color: NDMU_COLORS.primary, fontSize: 15, fontWeight: '800' },
+  zeroFeeText: { color: NDMU_COLORS.textMuted, fontSize: 11, marginTop: 2, marginBottom: 10 },
+  fieldLabel: { color: NDMU_COLORS.textPrimary, fontSize: 12, fontWeight: '700', marginTop: 10, marginBottom: 6 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: NDMU_RADIUS.pill,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    backgroundColor: NDMU_COLORS.surface,
+  },
+  chipActive: { backgroundColor: NDMU_COLORS.primary, borderColor: NDMU_COLORS.primary },
+  chipGoldActive: { backgroundColor: NDMU_COLORS.goldSoft, borderColor: NDMU_COLORS.gold },
+  chipText: { color: NDMU_COLORS.textSecondary, fontSize: 11, fontWeight: '700' },
+  chipTextActive: { color: NDMU_COLORS.white },
+  chipGoldTextActive: { color: '#855D00' },
+  qrInfoBox: {
+    marginTop: 10,
+    padding: 10,
+    borderRadius: NDMU_RADIUS.sm,
+    backgroundColor: NDMU_COLORS.goldSoft,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.goldBorder,
+  },
+  qrInfoTitle: { color: '#855D00', fontWeight: '700', fontSize: 12 },
+  qrInfoBody: { color: '#855D00', fontSize: 11, marginTop: 2, lineHeight: 16 },
+  primaryBtn: {
+    marginTop: 14,
+    backgroundColor: NDMU_COLORS.primary,
+    paddingVertical: 12,
+    borderRadius: NDMU_RADIUS.sm,
+    alignItems: 'center',
+  },
+  primaryBtnText: { color: NDMU_COLORS.white, fontWeight: '700', fontSize: 13 },
+  txBox: { marginTop: 6 },
+  txLine: { color: NDMU_COLORS.textPrimary, fontSize: 12, marginBottom: 4, fontWeight: '600' },
+  rateBox: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: NDMU_COLORS.border },
+  commentInput: {
+    marginTop: 8,
+    backgroundColor: NDMU_COLORS.background,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    borderRadius: NDMU_RADIUS.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 12,
+    color: NDMU_COLORS.textPrimary,
+  },
+  muted: { color: NDMU_COLORS.textMuted, fontSize: 12 },
+});

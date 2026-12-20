@@ -1,0 +1,98 @@
+export type CollegeCode = 'CEAC' | 'CAS' | 'CBGA' | 'CED' | 'CHS';
+export type ConditionTag = 'Brand New' | 'Like New' | 'Good' | 'Fair';
+export type MeetupZone = 'Library Lobby' | 'Main Gate Guardhouse' | 'Student Center';
+export type PaymentMode = 'Cash on Meetup' | 'QR Ph';
+
+export interface College {
+  college_id: string;
+  college_code: CollegeCode;
+  college_name: string;
+}
+
+export interface Course {
+  course_id: string;
+  course_code: string;
+  course_title: string;
+  college_id: string;
+  college_code: CollegeCode;
+}
+
+export interface DevUser {
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: 'student' | 'admin';
+  credibility_score: number;
+  account_status: 'active' | 'warned' | 'suspended';
+  college_code: CollegeCode | null;
+}
+
+export interface ListingSummary {
+  listing_id: string;
+  title: string;
+  price: number;
+  condition_tag: ConditionTag;
+  image_url: string | null;
+  seller_id: string;
+  credibility_score: number;
+  course_code?: string | null;
+  college_code?: CollegeCode | null;
+  status?: string;
+  similarity_score?: number;
+  created_at?: string;
+}
+
+export interface ListingDetail extends ListingSummary {
+  description: string;
+  course_id: string | null;
+  course_title?: string | null;
+  seller_name: string;
+  status: string;
+}
+
+export interface ChatRoom {
+  room_id: string;
+  listing_id: string;
+  buyer_id: string;
+  seller_id: string;
+  created_at: string;
+  listing_title?: string;
+  listing_price?: number;
+  listing_image_url?: string | null;
+  listing_status?: string;
+  buyer_name?: string;
+  seller_name?: string;
+}
+
+export interface ChatMessage {
+  message_id: string;
+  room_id: string;
+  sender_id: string;
+  sender_name: string;
+  content: string;
+  safety_flagged: boolean;
+  created_at: string;
+}
+
+export interface SafetyWarningEvent {
+  room_id: string;
+  message_id: string;
+  categories: string[];
+  warning: string;
+}
+
+export interface Transaction {
+  transaction_id: string;
+  listing_id: string;
+  buyer_id: string;
+  seller_id: string;
+  meetup_zone: MeetupZone;
+  payment_mode: PaymentMode;
+  buyer_confirmed: boolean;
+  seller_confirmed: boolean;
+  status: 'pending' | 'completed' | 'cancelled';
+  created_at: string;
+  completed_at?: string | null;
+  listing_title?: string;
+  listing_price?: number;
+}

@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Mart-rista NDMU",
+    "slug": "mart-rista-ndmu",
+    "version": "0.4.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1B4332"
+      }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Mart-rista NDMU to access your photos to upload compressed course material images."
+        }
+      ],
+      "expo-status-bar"
+    ]
+  }
+}
