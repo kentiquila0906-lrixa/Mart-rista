@@ -31,12 +31,13 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
   const [authMode, setAuthMode] = useState<'signup' | 'signin'>('signup');
 
   // Student Sign Up fields
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
+  const [fullName, setFullName] = useState('');
   const [programCourse, setProgramCourse] = useState('');
   const [yearLevel, setYearLevel] = useState<string>('1st Year');
   const [colleges, setColleges] = useState<College[]>([]);
   const [selectedCollegeId, setSelectedCollegeId] = useState<string | undefined>(undefined);
+  const [yearDropdownOpen, setYearDropdownOpen] = useState(false);
+  const [collegeDropdownOpen, setCollegeDropdownOpen] = useState(false);
 
   // Shared Email + OTP fields
   const [email, setEmail] = useState('');
@@ -69,10 +70,10 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
     }
 
     if (mode === 'signup') {
-      if (!firstName.trim() || !lastName.trim() || !programCourse.trim()) {
+      if (!fullName.trim() || !programCourse.trim()) {
         Alert.alert(
           'Complete Your Profile',
-          'Please fill in your First Name, Last Name, and Course/Program before continuing.'
+          'Please fill in your Full Name and Course / Program before continuing.'
         );
         return;
       }
@@ -121,8 +122,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
           ? {
               email: email.trim().toLowerCase(),
               otp: cleanedOtp,
-              first_name: firstName.trim(),
-              last_name: lastName.trim(),
+              full_name: fullName.trim(),
               program_course: programCourse.trim(),
               year_level: yearLevel,
               college_id: selectedCollegeId,
@@ -215,30 +215,16 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               Enter your NDMU student details. We'll automatically send a 6-digit OTP to verify your institutional email.
             </Text>
 
-            <View style={styles.nameRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.label}>First Name *</Text>
-                <TextInput
-                  value={firstName}
-                  onChangeText={setFirstName}
-                  placeholder="Juan"
-                  placeholderTextColor={NDMU_COLORS.textMuted}
-                  style={styles.input}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Last Name *</Text>
-                <TextInput
-                  value={lastName}
-                  onChangeText={setLastName}
-                  placeholder="Dela Cruz"
-                  placeholderTextColor={NDMU_COLORS.textMuted}
-                  style={styles.input}
-                />
-              </View>
-            </View>
+            <Text style={styles.label}>Full Name</Text>
+            <TextInput
+              value={fullName}
+              onChangeText={setFullName}
+              placeholder="e.g. Juan M. Dela Cruz Jr."
+              placeholderTextColor={NDMU_COLORS.textMuted}
+              style={styles.input}
+            />
 
-            <Text style={styles.label}>Course / Program *</Text>
+            <Text style={styles.label}>Course / Program</Text>
             <TextInput
               value={programCourse}
               onChangeText={setProgramCourse}
@@ -247,45 +233,101 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               style={styles.input}
             />
 
-            <Text style={styles.label}>Year Level *</Text>
-            <View style={styles.chipWrap}>
-              {YEAR_LEVELS.map((yr) => {
-                const active = yearLevel === yr;
-                return (
-                  <Pressable
-                    key={yr}
-                    onPress={() => setYearLevel(yr)}
-                    style={[styles.chip, active && styles.chipGoldActive]}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipGoldTextActive]}>{yr}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <Text style={styles.label}>Year Level</Text>
+            <Pressable
+              onPress={() => {
+                setYearDropdownOpen((prev) => !prev);
+                setCollegeDropdownOpen(false);
+              }}
+              style={styles.dropdownTrigger}
+            >
+              <Text style={styles.dropdownValue}>{yearLevel}</Text>
+              <Ionicons
+                name={yearDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color={NDMU_COLORS.textSecondary}
+              />
+            </Pressable>
+            {yearDropdownOpen ? (
+              <View style={styles.dropdownMenu}>
+                {YEAR_LEVELS.map((yr) => {
+                  const active = yearLevel === yr;
+                  return (
+                    <Pressable
+                      key={yr}
+                      onPress={() => {
+                        setYearLevel(yr);
+                        setYearDropdownOpen(false);
+                      }}
+                      style={[styles.dropdownItem, active && styles.dropdownItemActive]}
+                    >
+                      <Text style={[styles.dropdownItemText, active && styles.dropdownItemTextActive]}>
+                        {yr}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
 
             {colleges.length > 0 ? (
               <>
                 <Text style={styles.label}>NDMU College</Text>
-                <View style={styles.chipWrap}>
-                  {colleges.map((c) => {
-                    const active = selectedCollegeId === c.college_id;
-                    return (
-                      <Pressable
-                        key={c.college_id}
-                        onPress={() => setSelectedCollegeId(active ? undefined : c.college_id)}
-                        style={[styles.chip, active && styles.chipActive]}
-                      >
-                        <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                          {c.college_code}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <Pressable
+                  onPress={() => {
+                    setCollegeDropdownOpen((prev) => !prev);
+                    setYearDropdownOpen(false);
+                  }}
+                  style={styles.dropdownTrigger}
+                >
+                  <Text
+                    style={
+                      selectedCollegeId ? styles.dropdownValue : styles.dropdownPlaceholder
+                    }
+                    numberOfLines={1}
+                  >
+                    {colleges.find((c) => c.college_id === selectedCollegeId)
+                      ? `${colleges.find((c) => c.college_id === selectedCollegeId)!.college_code} — ${
+                          colleges.find((c) => c.college_id === selectedCollegeId)!.college_name
+                        }`
+                      : 'Select your NDMU College'}
+                  </Text>
+                  <Ionicons
+                    name={collegeDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                    size={16}
+                    color={NDMU_COLORS.textSecondary}
+                  />
+                </Pressable>
+                {collegeDropdownOpen ? (
+                  <View style={styles.dropdownMenu}>
+                    {colleges.map((c) => {
+                      const active = selectedCollegeId === c.college_id;
+                      return (
+                        <Pressable
+                          key={c.college_id}
+                          onPress={() => {
+                            setSelectedCollegeId(c.college_id);
+                            setCollegeDropdownOpen(false);
+                          }}
+                          style={[styles.dropdownItem, active && styles.dropdownItemActive]}
+                        >
+                          <Text
+                            style={[
+                              styles.dropdownItemText,
+                              active && styles.dropdownItemTextActive,
+                            ]}
+                          >
+                            {c.college_code} — {c.college_name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
               </>
             ) : null}
 
-            <Text style={styles.label}>Institutional Email (@ndmu.edu.ph) *</Text>
+            <Text style={styles.label}>Institutional Email (@ndmu.edu.ph)</Text>
             <TextInput
               value={email}
               onChangeText={setEmail}
@@ -462,7 +504,54 @@ const styles = StyleSheet.create({
   featureList: { marginTop: 16, gap: 10 },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   featureText: { color: NDMU_COLORS.textPrimary, fontSize: 13, fontWeight: '600', flex: 1 },
-  nameRow: { flexDirection: 'row', gap: 10 },
+  dropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: NDMU_COLORS.background,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    borderRadius: NDMU_RADIUS.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  dropdownValue: {
+    flex: 1,
+    fontSize: 13,
+    color: NDMU_COLORS.textPrimary,
+    fontWeight: '600',
+  },
+  dropdownPlaceholder: {
+    flex: 1,
+    fontSize: 13,
+    color: NDMU_COLORS.textMuted,
+  },
+  dropdownMenu: {
+    marginTop: 4,
+    backgroundColor: NDMU_COLORS.surface,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    borderRadius: NDMU_RADIUS.sm,
+    overflow: 'hidden',
+  },
+  dropdownItem: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: NDMU_COLORS.background,
+  },
+  dropdownItemActive: {
+    backgroundColor: NDMU_COLORS.primarySoft,
+  },
+  dropdownItemText: {
+    fontSize: 12,
+    color: NDMU_COLORS.textPrimary,
+  },
+  dropdownItemTextActive: {
+    color: NDMU_COLORS.primary,
+    fontWeight: '700',
+  },
   label: {
     color: NDMU_COLORS.textPrimary,
     fontSize: 12,
