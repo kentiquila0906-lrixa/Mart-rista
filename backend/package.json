@@ -1,16 +1,29 @@
 {
   "name": "mart-rista-backend",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "NDMU Closed-Loop Peer-to-Peer Student Marketplace (Mart-rista) Backend & Database Migrations",
+  "description": "NDMU Closed-Loop Peer-to-Peer Student Marketplace (Mart-rista) Backend API Gateway & Socket.io Server",
+  "main": "src/server.js",
   "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
     "db:migrate": "node src/db/migrate.js migrate",
     "db:seed": "node src/db/migrate.js seed",
     "db:setup": "node src/db/migrate.js all",
     "db:verify": "node src/db/verify.js"
   },
   "dependencies": {
+    "cloudinary": "^2.5.1",
+    "cors": "^2.8.5",
     "dotenv": "^16.4.7",
-    "pg": "^8.13.3"
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "pg": "^8.13.3",
+    "socket.io": "^4.8.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
   }
 }
