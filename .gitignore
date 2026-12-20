@@ -1,0 +1,24 @@
+# Environment variables (keep secrets out of version control)
+.env
+.env.local
+.env.*.local
+**/.env
+**/.env.local
+!**/.env.example
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Expo / React Native
+.expo/
+
+# Build outputs
+dist/
+build/
