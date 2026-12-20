@@ -79,7 +79,17 @@ export const ListingDetailScreen: React.FC<Props> = ({
     setBusy(true);
     try {
       const res = await api.createOrGetChatRoom(listing.listing_id, authToken);
-      onOpenChat(res.room, listing.title);
+      onOpenChat(
+        {
+          ...res.room,
+          listing_title: res.room.listing_title || listing.title,
+          listing_price: res.room.listing_price ?? listing.price,
+          listing_image_url: res.room.listing_image_url ?? listing.image_url,
+          listing_status: res.room.listing_status || listing.status,
+          peer_name: res.room.peer_name || listing.seller_name,
+        },
+        listing.title
+      );
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Unable to open chat.', 'error');
     } finally {
@@ -195,20 +205,31 @@ export const ListingDetailScreen: React.FC<Props> = ({
       >
         <View style={styles.badgeRow}>
           {listing.college_code ? (
-            <View style={styles.greenBadge}>
+            <View style={[styles.greenBadge, { backgroundColor: colors.primary }]}>
               <Text style={styles.greenBadgeText}>{listing.college_code}</Text>
             </View>
           ) : null}
           {listing.course_code ? (
-            <View style={styles.softBadge}>
-              <Text style={styles.softBadgeText}>{listing.course_code}</Text>
+            <View style={[styles.softBadge, { backgroundColor: colors.primarySoft }]}>
+              <Text style={[styles.softBadgeText, { color: colors.textPrimary }]}>
+                {listing.course_code}
+              </Text>
             </View>
           ) : null}
-          <View style={styles.softBadge}>
-            <Text style={styles.softBadgeText}>{listing.condition_tag}</Text>
+          <View style={[styles.softBadge, { backgroundColor: colors.background }]}>
+            <Text style={[styles.softBadgeText, { color: colors.textSecondary }]}>
+              {listing.condition_tag}
+            </Text>
           </View>
-          <View style={styles.goldBadge}>
-            <Text style={styles.goldBadgeText}>{listing.status.toUpperCase()}</Text>
+          <View
+            style={[
+              styles.goldBadge,
+              { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder },
+            ]}
+          >
+            <Text style={[styles.goldBadgeText, { color: colors.gold }]}>
+              {listing.status.toUpperCase()}
+            </Text>
           </View>
         </View>
 
@@ -229,8 +250,15 @@ export const ListingDetailScreen: React.FC<Props> = ({
               Verified @ndmu.edu.ph Student
             </Text>
           </View>
-          <View style={styles.goldBadge}>
-            <Text style={styles.goldBadgeText}>★ {Number(listing.credibility_score).toFixed(2)}</Text>
+          <View
+            style={[
+              styles.goldBadge,
+              { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder },
+            ]}
+          >
+            <Text style={[styles.goldBadgeText, { color: colors.gold }]}>
+              ★ {Number(listing.credibility_score).toFixed(2)}
+            </Text>
           </View>
         </View>
 
@@ -238,9 +266,14 @@ export const ListingDetailScreen: React.FC<Props> = ({
           <Pressable
             onPress={handleStartChat}
             disabled={busy || isOffline}
-            style={styles.chatBtn}
+            style={[
+              styles.chatBtn,
+              { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+            ]}
           >
-            <Text style={styles.chatBtnText}>Message Seller (Listing-Bound Chat)</Text>
+            <Text style={[styles.chatBtnText, { color: colors.textPrimary }]}>
+              Message Seller (Listing-Bound Chat)
+            </Text>
           </Pressable>
         ) : null}
       </View>
@@ -252,11 +285,15 @@ export const ListingDetailScreen: React.FC<Props> = ({
         <Text style={[styles.sectionTitle, { color: colors.primary }]}>
           NDMU On-Campus Meetup & Settlement
         </Text>
-        <Text style={styles.zeroFeeText}>0% Platform Commission • Direct Peer-to-Peer Handoff</Text>
+        <Text style={[styles.zeroFeeText, { color: colors.textMuted }]}>
+          0% Platform Commission • Direct Peer-to-Peer Handoff
+        </Text>
 
         {!activeTx && !isSeller && listing.status === 'available' ? (
           <>
-            <Text style={styles.fieldLabel}>Sanctioned NDMU Meetup Zone</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>
+              Sanctioned NDMU Meetup Zone
+            </Text>
             <View style={styles.chipWrap}>
               {MEETUP_ZONES.map((zone) => {
                 const active = meetupZone === zone;
@@ -264,15 +301,28 @@ export const ListingDetailScreen: React.FC<Props> = ({
                   <Pressable
                     key={zone}
                     onPress={() => setMeetupZone(zone)}
-                    style={[styles.chip, active && styles.chipGoldActive]}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.goldSoft : colors.background,
+                        borderColor: active ? colors.gold : colors.border,
+                      },
+                    ]}
                   >
-                    <Text style={[styles.chipText, active && styles.chipGoldTextActive]}>{zone}</Text>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? colors.gold : colors.textPrimary },
+                      ]}
+                    >
+                      {zone}
+                    </Text>
                   </Pressable>
                 );
               })}
             </View>
 
-            <Text style={styles.fieldLabel}>Payment Mode</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Payment Mode</Text>
             <View style={styles.chipWrap}>
               {PAYMENT_MODES.map((mode) => {
                 const active = paymentMode === mode;
@@ -280,18 +330,38 @@ export const ListingDetailScreen: React.FC<Props> = ({
                   <Pressable
                     key={mode}
                     onPress={() => setPaymentMode(mode)}
-                    style={[styles.chip, active && styles.chipActive]}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.primary : colors.background,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
                   >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{mode}</Text>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? '#FFFFFF' : colors.textPrimary },
+                      ]}
+                    >
+                      {mode}
+                    </Text>
                   </Pressable>
                 );
               })}
             </View>
 
             {paymentMode === 'QR Ph' ? (
-              <View style={styles.qrInfoBox}>
-                <Text style={styles.qrInfoTitle}>QR Ph Direct Transfer (GCash / Maya)</Text>
-                <Text style={styles.qrInfoBody}>
+              <View
+                style={[
+                  styles.qrInfoBox,
+                  { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder },
+                ]}
+              >
+                <Text style={[styles.qrInfoTitle, { color: colors.gold }]}>
+                  QR Ph Direct Transfer (GCash / Maya)
+                </Text>
+                <Text style={[styles.qrInfoBody, { color: colors.textSecondary }]}>
                   Scan the seller's personal QR Ph code in person during the campus meetup. Mart-rista never holds escrow funds.
                 </Text>
               </View>
@@ -300,7 +370,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
             <Pressable
               onPress={handleScheduleMeetup}
               disabled={busy || isOffline}
-              style={styles.primaryBtn}
+              style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
             >
               <Text style={styles.primaryBtnText}>Reserve & Schedule Campus Meetup</Text>
             </Pressable>
@@ -309,10 +379,16 @@ export const ListingDetailScreen: React.FC<Props> = ({
 
         {activeTx ? (
           <View style={styles.txBox}>
-            <Text style={styles.txLine}>Zone: {activeTx.meetup_zone}</Text>
-            <Text style={styles.txLine}>Payment: {activeTx.payment_mode}</Text>
-            <Text style={styles.txLine}>Status: {activeTx.status.toUpperCase()}</Text>
-            <Text style={styles.txLine}>
+            <Text style={[styles.txLine, { color: colors.textPrimary }]}>
+              Zone: {activeTx.meetup_zone}
+            </Text>
+            <Text style={[styles.txLine, { color: colors.textPrimary }]}>
+              Payment: {activeTx.payment_mode}
+            </Text>
+            <Text style={[styles.txLine, { color: colors.textPrimary }]}>
+              Status: {activeTx.status.toUpperCase()}
+            </Text>
+            <Text style={[styles.txLine, { color: colors.textSecondary }]}>
               Buyer Confirmed: {activeTx.buyer_confirmed ? 'Yes' : 'Pending'} | Seller Confirmed:{' '}
               {activeTx.seller_confirmed ? 'Yes' : 'Pending'}
             </Text>
@@ -321,7 +397,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
               <Pressable
                 onPress={handleConfirmHandoff}
                 disabled={busy || isOffline}
-                style={styles.primaryBtn}
+                style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
               >
                 <Text style={styles.primaryBtnText}>
                   {isSeller ? 'Confirm Payment Received' : 'Confirm Item Received'}
@@ -330,16 +406,29 @@ export const ListingDetailScreen: React.FC<Props> = ({
             ) : null}
 
             {activeTx.status === 'completed' ? (
-              <View style={styles.rateBox}>
-                <Text style={styles.fieldLabel}>Rate Peer (1–5 Stars)</Text>
+              <View style={[styles.rateBox, { borderTopColor: colors.border }]}>
+                <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>
+                  Rate Peer (1–5 Stars)
+                </Text>
                 <View style={styles.chipWrap}>
                   {[1, 2, 3, 4, 5].map((star) => (
                     <Pressable
                       key={star}
                       onPress={() => setRatingScore(star)}
-                      style={[styles.chip, ratingScore === star && styles.chipGoldActive]}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: ratingScore === star ? colors.goldSoft : colors.background,
+                          borderColor: ratingScore === star ? colors.gold : colors.border,
+                        },
+                      ]}
                     >
-                      <Text style={[styles.chipText, ratingScore === star && styles.chipGoldTextActive]}>
+                      <Text
+                        style={[
+                          styles.chipText,
+                          { color: ratingScore === star ? colors.gold : colors.textPrimary },
+                        ]}
+                      >
                         ★ {star}
                       </Text>
                     </Pressable>
@@ -349,13 +438,20 @@ export const ListingDetailScreen: React.FC<Props> = ({
                   value={ratingComment}
                   onChangeText={setRatingComment}
                   placeholder="Optional meetup feedback..."
-                  placeholderTextColor={NDMU_COLORS.textMuted}
-                  style={styles.commentInput}
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.commentInput,
+                    {
+                      backgroundColor: colors.background,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                    },
+                  ]}
                 />
                 <Pressable
                   onPress={handleSubmitRating}
                   disabled={busy || isOffline}
-                  style={styles.primaryBtn}
+                  style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
                 >
                   <Text style={styles.primaryBtnText}>Submit Peer Rating</Text>
                 </Pressable>
@@ -365,7 +461,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
         ) : null}
 
         {!activeTx && isSeller ? (
-          <Text style={styles.muted}>
+          <Text style={[styles.muted, { color: colors.textMuted }]}>
             This is your own listing. Buyers can reserve it and schedule an NDMU campus meetup.
           </Text>
         ) : null}

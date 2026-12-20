@@ -172,7 +172,7 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
           ]}
         >
           <View style={styles.filterHeaderRow}>
-            <Text style={styles.filterLabel}>NDMU College</Text>
+            <Text style={[styles.filterLabel, { color: colors.textSecondary }]}>NDMU College</Text>
             {activeFilterCount > 0 ? (
               <Pressable
                 onPress={() => {
@@ -180,16 +180,29 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
                   setSelectedCondition(undefined);
                 }}
               >
-                <Text style={styles.resetText}>Reset</Text>
+                <Text style={[styles.resetText, { color: colors.primary }]}>Reset</Text>
               </Pressable>
             ) : null}
           </View>
           <View style={styles.chipRow}>
             <Pressable
               onPress={() => setSelectedCollege(undefined)}
-              style={[styles.chip, !selectedCollege && styles.chipActive]}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: !selectedCollege ? colors.primary : colors.background,
+                  borderColor: !selectedCollege ? colors.primary : colors.border,
+                },
+              ]}
             >
-              <Text style={[styles.chipText, !selectedCollege && styles.chipTextActive]}>All</Text>
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: !selectedCollege ? '#FFFFFF' : colors.textPrimary },
+                ]}
+              >
+                All
+              </Text>
             </Pressable>
             {NDMU_COLLEGES.map((code) => {
               const active = selectedCollege === code;
@@ -197,21 +210,46 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
                 <Pressable
                   key={code}
                   onPress={() => setSelectedCollege(active ? undefined : code)}
-                  style={[styles.chip, active && styles.chipActive]}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: active ? colors.primary : colors.background,
+                      borderColor: active ? colors.primary : colors.border,
+                    },
+                  ]}
                 >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{code}</Text>
+                  <Text
+                    style={[styles.chipText, { color: active ? '#FFFFFF' : colors.textPrimary }]}
+                  >
+                    {code}
+                  </Text>
                 </Pressable>
               );
             })}
           </View>
 
-          <Text style={[styles.filterLabel, { marginTop: 8 }]}>Condition</Text>
+          <Text style={[styles.filterLabel, { color: colors.textSecondary, marginTop: 8 }]}>
+            Condition
+          </Text>
           <View style={styles.condRow}>
             <Pressable
               onPress={() => setSelectedCondition(undefined)}
-              style={[styles.condChip, !selectedCondition && styles.condChipActive]}
+              style={[
+                styles.condChip,
+                {
+                  backgroundColor: !selectedCondition ? colors.goldSoft : colors.background,
+                  borderColor: !selectedCondition ? colors.gold : colors.border,
+                },
+              ]}
             >
-              <Text style={[styles.condText, !selectedCondition && styles.condTextActive]}>Any</Text>
+              <Text
+                style={[
+                  styles.condText,
+                  { color: !selectedCondition ? colors.gold : colors.textPrimary },
+                ]}
+              >
+                Any
+              </Text>
             </Pressable>
             {CONDITION_TAGS.map((tag) => {
               const active = selectedCondition === tag;
@@ -219,9 +257,19 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
                 <Pressable
                   key={tag}
                   onPress={() => setSelectedCondition(active ? undefined : tag)}
-                  style={[styles.condChip, active && styles.condChipActive]}
+                  style={[
+                    styles.condChip,
+                    {
+                      backgroundColor: active ? colors.goldSoft : colors.background,
+                      borderColor: active ? colors.gold : colors.border,
+                    },
+                  ]}
                 >
-                  <Text style={[styles.condText, active && styles.condTextActive]}>{tag}</Text>
+                  <Text
+                    style={[styles.condText, { color: active ? colors.gold : colors.textPrimary }]}
+                  >
+                    {tag}
+                  </Text>
                 </Pressable>
               );
             })}

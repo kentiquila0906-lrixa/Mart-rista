@@ -90,7 +90,9 @@ router.post('/rooms', async (req, res, next) => {
     }
 
     const listingRes = await query(
-      `SELECT listing_id, seller_id, status FROM listings WHERE listing_id = $1`,
+      `SELECT listing_id, seller_id, title, price::float AS price, image_url, status
+       FROM listings
+       WHERE listing_id = $1`,
       [parsed.data.listing_id]
     );
     if (listingRes.rows.length === 0) {
@@ -117,6 +119,10 @@ router.post('/rooms', async (req, res, next) => {
         ...upsertRes.rows[0],
         peer_id: listing.seller_id,
         peer_name: peerRes.rows[0]?.full_name || 'NDMU Student',
+        listing_title: listing.title,
+        listing_price: listing.price,
+        listing_image_url: listing.image_url,
+        listing_status: listing.status,
       },
     });
   } catch (err) {

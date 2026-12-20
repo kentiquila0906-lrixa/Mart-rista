@@ -184,7 +184,7 @@ export const CreateListingScreen: React.FC<Props> = ({
         ]}
       />
 
-      <Text style={styles.label}>Condition</Text>
+      <Text style={[styles.label, { color: colors.textPrimary }]}>Condition</Text>
       <View style={styles.chipWrap}>
         {CONDITION_TAGS.map((tag) => {
           const active = conditionTag === tag;
@@ -192,21 +192,47 @@ export const CreateListingScreen: React.FC<Props> = ({
             <Pressable
               key={tag}
               onPress={() => setConditionTag(tag)}
-              style={[styles.chip, active && styles.chipActive]}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: active ? colors.primary : colors.surface,
+                  borderColor: active ? colors.primary : colors.border,
+                },
+              ]}
             >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{tag}</Text>
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: active ? '#FFFFFF' : colors.textPrimary },
+                ]}
+              >
+                {tag}
+              </Text>
             </Pressable>
           );
         })}
       </View>
 
-      <Text style={styles.label}>Optional NDMU Course Code</Text>
+      <Text style={[styles.label, { color: colors.textPrimary }]}>Optional NDMU Course Code</Text>
       <View style={styles.chipWrap}>
         <Pressable
           onPress={() => setSelectedCourseId(null)}
-          style={[styles.chip, selectedCourseId === null && styles.chipActive]}
+          style={[
+            styles.chip,
+            {
+              backgroundColor: selectedCourseId === null ? colors.primary : colors.surface,
+              borderColor: selectedCourseId === null ? colors.primary : colors.border,
+            },
+          ]}
         >
-          <Text style={[styles.chipText, selectedCourseId === null && styles.chipTextActive]}>None</Text>
+          <Text
+            style={[
+              styles.chipText,
+              { color: selectedCourseId === null ? '#FFFFFF' : colors.textPrimary },
+            ]}
+          >
+            None
+          </Text>
         </Pressable>
         {courses.slice(0, 12).map((c) => {
           const active = selectedCourseId === c.course_id;
@@ -214,21 +240,46 @@ export const CreateListingScreen: React.FC<Props> = ({
             <Pressable
               key={c.course_id}
               onPress={() => setSelectedCourseId(active ? null : c.course_id)}
-              style={[styles.chip, active && styles.chipActive]}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: active ? colors.primary : colors.surface,
+                  borderColor: active ? colors.primary : colors.border,
+                },
+              ]}
             >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.course_code}</Text>
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: active ? '#FFFFFF' : colors.textPrimary },
+                ]}
+              >
+                {c.course_code}
+              </Text>
             </Pressable>
           );
         })}
       </View>
 
-      <Text style={styles.label}>Item Photo (Optional)</Text>
+      <Text style={[styles.label, { color: colors.textPrimary }]}>Item Photo (Optional)</Text>
       <View style={styles.photoRow}>
-        <Pressable onPress={takePhoto} style={[styles.photoBtn, { flex: 1 }]}>
-          <Text style={styles.photoBtnText}>Take Photo</Text>
+        <Pressable
+          onPress={takePhoto}
+          style={[
+            styles.photoBtn,
+            { flex: 1, backgroundColor: colors.primarySoft, borderColor: colors.primary },
+          ]}
+        >
+          <Text style={[styles.photoBtnText, { color: colors.textPrimary }]}>Take Photo</Text>
         </Pressable>
-        <Pressable onPress={() => pickPhoto(false)} style={[styles.photoBtn, { flex: 1 }]}>
-          <Text style={styles.photoBtnText}>
+        <Pressable
+          onPress={() => pickPhoto(false)}
+          style={[
+            styles.photoBtn,
+            { flex: 1, backgroundColor: colors.primarySoft, borderColor: colors.primary },
+          ]}
+        >
+          <Text style={[styles.photoBtnText, { color: colors.textPrimary }]}>
             {localImageUri ? 'Change Photo' : 'Pick Gallery'}
           </Text>
         </Pressable>
@@ -237,17 +288,26 @@ export const CreateListingScreen: React.FC<Props> = ({
         <View style={styles.previewWrap}>
           <Image source={{ uri: localImageUri }} style={styles.preview} resizeMode="cover" />
           <View style={styles.previewActions}>
-            <Pressable onPress={() => pickPhoto(true)} style={styles.cropBtn}>
-              <Text style={styles.cropBtnText}>Crop Photo</Text>
+            <Pressable
+              onPress={() => pickPhoto(true)}
+              style={[
+                styles.cropBtn,
+                { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder },
+              ]}
+            >
+              <Text style={[styles.cropBtnText, { color: colors.gold }]}>Crop Photo</Text>
             </Pressable>
             <Pressable
               onPress={() => {
                 setLocalImageUri(null);
                 onNotify('Photo removed.', 'info');
               }}
-              style={styles.removeBtn}
+              style={[
+                styles.removeBtn,
+                { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+              ]}
             >
-              <Text style={styles.removeBtnText}>Remove</Text>
+              <Text style={[styles.removeBtnText, { color: colors.dangerText }]}>Remove</Text>
             </Pressable>
           </View>
         </View>
@@ -256,7 +316,11 @@ export const CreateListingScreen: React.FC<Props> = ({
       <Pressable
         onPress={handleSubmit}
         disabled={submitting || isOffline}
-        style={[styles.submitBtn, (submitting || isOffline) && styles.submitDisabled]}
+        style={[
+          styles.submitBtn,
+          { backgroundColor: colors.primary },
+          (submitting || isOffline) && styles.submitDisabled,
+        ]}
       >
         {submitting ? (
           <ActivityIndicator color={NDMU_COLORS.white} />

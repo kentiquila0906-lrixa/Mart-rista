@@ -12,6 +12,7 @@ import { CreateListingScreen } from './src/screens/CreateListingScreen';
 import { ListingDetailScreen } from './src/screens/ListingDetailScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { MyActivityScreen } from './src/screens/MyActivityScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
 import { api } from './src/services/api';
 import { clearAuthToken, loadAuthToken, saveAuthToken } from './src/services/authStorage';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
@@ -35,6 +36,7 @@ const AppShell: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('catalog');
   const [selectedListingId, setSelectedListingId] = useState<string | null>(null);
   const [activeChat, setActiveChat] = useState<{ room: ChatRoom; title: string } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
   const [totalUnread, setTotalUnread] = useState(0);
   const [toast, setToast] = useState<ToastData | null>(null);
@@ -101,6 +103,7 @@ const AppShell: React.FC = () => {
     setShowBriefing(false);
     setSelectedListingId(null);
     setActiveChat(null);
+    setSettingsOpen(false);
     setTotalUnread(0);
   };
 
@@ -135,6 +138,14 @@ const AppShell: React.FC = () => {
                   refreshUnread();
                 }}
                 onNotify={showToast}
+              />
+            ) : settingsOpen ? (
+              <SettingsScreen
+                authToken={authToken}
+                currentUser={currentUser}
+                onBack={() => setSettingsOpen(false)}
+                onNotify={showToast}
+                onSignOut={handleSignOut}
               />
             ) : selectedListingId ? (
               <ListingDetailScreen
@@ -172,8 +183,8 @@ const AppShell: React.FC = () => {
                 authToken={authToken}
                 currentUser={currentUser}
                 onOpenListing={(id) => setSelectedListingId(id)}
+                onOpenSettings={() => setSettingsOpen(true)}
                 onNotify={showToast}
-                onSignOut={handleSignOut}
               />
             )}
           </View>
@@ -181,10 +192,10 @@ const AppShell: React.FC = () => {
           <ToastBanner
             toast={toast}
             onDismiss={dismissToast}
-            bottomOffset={activeChat ? 64 : 68}
+            bottomOffset={activeChat || settingsOpen ? 20 : 68}
           />
 
-          {!activeChat ? (
+          {!activeChat && !settingsOpen ? (
             <View
               style={[
                 styles.tabBar,
