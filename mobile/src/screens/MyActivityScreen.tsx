@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -10,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
 import { NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
 import { DevUser, ListingSummary, Transaction } from '../types';
@@ -18,13 +18,20 @@ interface Props {
   authToken: string;
   currentUser: DevUser;
   onOpenListing: (listingId: string) => void;
+  onNotify: (message: string, tone?: ToastTone) => void;
 }
 
-export const MyActivityScreen: React.FC<Props> = ({ authToken, currentUser, onOpenListing }) => {
+export const MyActivityScreen: React.FC<Props> = ({
+  authToken,
+  currentUser,
+  onOpenListing,
+  onNotify,
+}) => {
   const [subTab, setSubTab] = useState<'listings' | 'meetups' | 'security'>('listings');
   const [myListings, setMyListings] = useState<ListingSummary[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
@@ -52,22 +59,20 @@ export const MyActivityScreen: React.FC<Props> = ({ authToken, currentUser, onOp
     loadActivity();
   }, [loadActivity]);
 
-  const handleDeleteListing = (item: ListingSummary) => {
-    Alert.alert('Delete Listing', `Remove "${item.title}" from Mart-rista?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.deleteListing(item.listing_id, authToken);
-            await loadActivity();
-          } catch (err: unknown) {
-            Alert.alert('Error', err instanceof Error ? err.message : 'Could not delete listing.');
-          }
-        },
-      },
-    ]);
+  const handleDeleteListing = async (item: ListingSummary) => {
+    if (confirmDeleteId !== item.listing_id) {
+      setConfirmDeleteId(item.listing_id);
+      onNotify(`Tap the red delete button again to remove "${item.title}".`, 'info');
+      return;
+    }
+    try {
+      await api.deleteListing(item.listing_id, authToken);
+      setConfirmDeleteId(null);
+      onNotify(`Deleted "${item.title}".`, 'success');
+      await loadActivity();
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : 'Could not delete listing.', 'error');
+    }
   };
 
   const handleChangePassword = async () => {

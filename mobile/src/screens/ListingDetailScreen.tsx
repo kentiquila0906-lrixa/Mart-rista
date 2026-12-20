@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { BackButton } from '../components/BackButton';
+import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
 import {
   MEETUP_ZONES,
@@ -28,6 +28,7 @@ interface Props {
   isOffline: boolean;
   onBack: () => void;
   onOpenChat: (room: ChatRoom, listingTitle: string) => void;
+  onNotify: (message: string, tone?: ToastTone) => void;
 }
 
 export const ListingDetailScreen: React.FC<Props> = ({
@@ -37,6 +38,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
   isOffline,
   onBack,
   onOpenChat,
+  onNotify,
 }) => {
   const [listing, setListing] = useState<ListingDetail | null>(null);
   const [activeTx, setActiveTx] = useState<Transaction | null>(null);
@@ -60,11 +62,11 @@ export const ListingDetailScreen: React.FC<Props> = ({
       );
       setActiveTx(foundTx || null);
     } catch (err: unknown) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load listing.');
+      onNotify(err instanceof Error ? err.message : 'Failed to load listing.', 'error');
     } finally {
       setLoading(false);
     }
-  }, [listingId, authToken]);
+  }, [listingId, authToken, onNotify]);
 
   useEffect(() => {
     loadData();
@@ -77,7 +79,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
       const res = await api.createOrGetChatRoom(listing.listing_id, authToken);
       onOpenChat(res.room, listing.title);
     } catch (err: unknown) {
-      Alert.alert('Chat Error', err instanceof Error ? err.message : 'Unable to open chat.');
+      onNotify(err instanceof Error ? err.message : 'Unable to open chat.', 'error');
     } finally {
       setBusy(false);
     }
@@ -97,12 +99,9 @@ export const ListingDetailScreen: React.FC<Props> = ({
       );
       setActiveTx(res.transaction);
       await loadData();
-      Alert.alert(
-        'Campus Meetup Scheduled',
-        `Reserved at ${meetupZone} (${paymentMode}). Both Buyer and Seller must confirm handoff to complete.`
-      );
+      onNotify(`Meetup reserved at ${meetupZone} (${paymentMode}).`, 'success');
     } catch (err: unknown) {
-      Alert.alert('Meetup Error', err instanceof Error ? err.message : 'Could not schedule meetup.');
+      onNotify(err instanceof Error ? err.message : 'Could not schedule meetup.', 'error');
     } finally {
       setBusy(false);
     }
@@ -116,12 +115,12 @@ export const ListingDetailScreen: React.FC<Props> = ({
       setActiveTx(res.transaction);
       await loadData();
       if (res.transaction.status === 'completed') {
-        Alert.alert('Transaction Completed', 'Both peers confirmed! Listing is now marked sold.');
+        onNotify('Both peers confirmed! Listing is now marked sold.', 'success');
       } else {
-        Alert.alert('Confirmation Recorded', 'Waiting for the other student to confirm handoff.');
+        onNotify('Confirmation recorded — waiting for the other student.', 'info');
       }
     } catch (err: unknown) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Could not confirm handoff.');
+      onNotify(err instanceof Error ? err.message : 'Could not confirm handoff.', 'error');
     } finally {
       setBusy(false);
     }
@@ -136,10 +135,10 @@ export const ListingDetailScreen: React.FC<Props> = ({
         { score: ratingScore, comment: ratingComment.trim() || undefined },
         authToken
       );
-      Alert.alert('Rating Submitted', 'Peer credibility score has been recalculated.');
+      onNotify('Peer rating submitted and credibility updated!', 'success');
       setRatingComment('');
     } catch (err: unknown) {
-      Alert.alert('Rating Error', err instanceof Error ? err.message : 'Could not submit rating.');
+      onNotify(err instanceof Error ? err.message : 'Could not submit rating.', 'error');
     } finally {
       setBusy(false);
     }
@@ -168,18 +167,19 @@ export const ListingDetailScreen: React.FC<Props> = ({
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.backRow}>
-        <BackButton onPress={onBack} />
-      </View>
-
-      {listing.image_url ? (
-        <Image source={{ uri: listing.image_url }} style={styles.heroImage} resizeMode="cover" />
-      ) : (
-        <View style={styles.heroPlaceholder}>
-          <Text style={styles.heroCode}>{listing.course_code || listing.college_code || 'NDMU'}</Text>
-          <Text style={styles.heroSub}>Verified Campus Course Material</Text>
+      <View style={styles.heroWrap}>
+        {listing.image_url ? (
+          <Image source={{ uri: listing.image_url }} style={styles.heroImage} resizeMode="cover" />
+        ) : (
+          <View style={styles.heroPlaceholder}>
+            <Text style={styles.heroCode}>{listing.course_code || listing.college_code || 'NDMU'}</Text>
+            <Text style={styles.heroSub}>Verified Campus Course Material</Text>
+          </View>
+        )}
+        <View style={styles.floatingBack}>
+          <BackButton onPress={onBack} overlay />
         </View>
-      )}
+      </View>
 
       <View style={styles.card}>
         <View style={styles.badgeRow}>
@@ -365,21 +365,29 @@ const styles = StyleSheet.create({
     borderRadius: NDMU_RADIUS.sm,
   },
   backPillText: { color: NDMU_COLORS.white, fontWeight: '700' },
+  heroWrap: {
+    position: 'relative',
+    marginBottom: NDMU_SPACING.md,
+  },
+  floatingBack: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    zIndex: 10,
+  },
   heroImage: {
     width: '100%',
-    height: 200,
+    height: 210,
     borderRadius: NDMU_RADIUS.md,
     backgroundColor: NDMU_COLORS.primarySoft,
-    marginBottom: NDMU_SPACING.md,
   },
   heroPlaceholder: {
     width: '100%',
-    height: 140,
+    height: 150,
     borderRadius: NDMU_RADIUS.md,
     backgroundColor: NDMU_COLORS.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: NDMU_SPACING.md,
   },
   heroCode: { color: NDMU_COLORS.primary, fontSize: 22, fontWeight: '800' },
   heroSub: { color: NDMU_COLORS.textSecondary, fontSize: 12, marginTop: 4 },

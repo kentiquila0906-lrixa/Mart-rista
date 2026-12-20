@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { ListingCard } from '../components/ListingCard';
 import { api } from '../services/api';
 import { loadCachedListings, saveCachedListings } from '../services/offlineCache';
@@ -26,6 +27,7 @@ const PAGE_LIMIT = 20;
 export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOfflineChange }) => {
   const [selectedCollege, setSelectedCollege] = useState<CollegeCode | undefined>(undefined);
   const [selectedCondition, setSelectedCondition] = useState<ConditionTag | undefined>(undefined);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [listings, setListings] = useState<ListingSummary[]>([]);
@@ -109,59 +111,105 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
     [onOpenListing]
   );
 
+  const activeFilterCount = (selectedCollege ? 1 : 0) + (selectedCondition ? 1 : 0);
+
   return (
     <View style={styles.container}>
-      <View style={styles.searchWrap}>
-        <TextInput
-          value={searchInput}
-          onChangeText={setSearchInput}
-          placeholder="Search e.g. 'scientific calculator' or 'nursing coat'..."
-          placeholderTextColor={NDMU_COLORS.textMuted}
-          style={styles.searchInput}
-          returnKeyType="search"
-        />
-        {searchInput.length > 0 ? (
-          <Pressable onPress={() => setSearchInput('')} style={styles.clearBtn}>
-            <Text style={styles.clearBtnText}>Clear</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      <View style={styles.topBar}>
+        <View style={styles.searchWrap}>
+          <Ionicons name="search-outline" size={16} color={NDMU_COLORS.textMuted} />
+          <TextInput
+            value={searchInput}
+            onChangeText={setSearchInput}
+            placeholder="Search items, books, snacks..."
+            placeholderTextColor={NDMU_COLORS.textMuted}
+            style={styles.searchInput}
+            returnKeyType="search"
+          />
+          {searchInput.length > 0 ? (
+            <Pressable onPress={() => setSearchInput('')} hitSlop={8}>
+              <Ionicons name="close-circle" size={16} color={NDMU_COLORS.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
 
-      <View style={styles.chipRow}>
         <Pressable
-          onPress={() => setSelectedCollege(undefined)}
-          style={[styles.chip, !selectedCollege && styles.chipActive]}
+          onPress={() => setFilterOpen((prev) => !prev)}
+          style={[styles.filterBtn, (filterOpen || activeFilterCount > 0) && styles.filterBtnActive]}
+          accessibilityLabel="Toggle filters"
         >
-          <Text style={[styles.chipText, !selectedCollege && styles.chipTextActive]}>All</Text>
+          <Ionicons
+            name="options-outline"
+            size={18}
+            color={filterOpen || activeFilterCount > 0 ? NDMU_COLORS.white : NDMU_COLORS.primary}
+          />
+          {activeFilterCount > 0 ? (
+            <View style={styles.filterBadge}>
+              <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+            </View>
+          ) : null}
         </Pressable>
-        {NDMU_COLLEGES.map((code) => {
-          const active = selectedCollege === code;
-          return (
-            <Pressable
-              key={code}
-              onPress={() => setSelectedCollege(active ? undefined : code)}
-              style={[styles.chip, active && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{code}</Text>
-            </Pressable>
-          );
-        })}
       </View>
 
-      <View style={styles.condRow}>
-        {CONDITION_TAGS.map((tag) => {
-          const active = selectedCondition === tag;
-          return (
+      {filterOpen ? (
+        <View style={styles.filterDropdown}>
+          <View style={styles.filterHeaderRow}>
+            <Text style={styles.filterLabel}>NDMU College</Text>
+            {activeFilterCount > 0 ? (
+              <Pressable
+                onPress={() => {
+                  setSelectedCollege(undefined);
+                  setSelectedCondition(undefined);
+                }}
+              >
+                <Text style={styles.resetText}>Reset</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <View style={styles.chipRow}>
             <Pressable
-              key={tag}
-              onPress={() => setSelectedCondition(active ? undefined : tag)}
-              style={[styles.condChip, active && styles.condChipActive]}
+              onPress={() => setSelectedCollege(undefined)}
+              style={[styles.chip, !selectedCollege && styles.chipActive]}
             >
-              <Text style={[styles.condText, active && styles.condTextActive]}>{tag}</Text>
+              <Text style={[styles.chipText, !selectedCollege && styles.chipTextActive]}>All</Text>
             </Pressable>
-          );
-        })}
-      </View>
+            {NDMU_COLLEGES.map((code) => {
+              const active = selectedCollege === code;
+              return (
+                <Pressable
+                  key={code}
+                  onPress={() => setSelectedCollege(active ? undefined : code)}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{code}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.filterLabel, { marginTop: 8 }]}>Condition</Text>
+          <View style={styles.condRow}>
+            <Pressable
+              onPress={() => setSelectedCondition(undefined)}
+              style={[styles.condChip, !selectedCondition && styles.condChipActive]}
+            >
+              <Text style={[styles.condText, !selectedCondition && styles.condTextActive]}>Any</Text>
+            </Pressable>
+            {CONDITION_TAGS.map((tag) => {
+              const active = selectedCondition === tag;
+              return (
+                <Pressable
+                  key={tag}
+                  onPress={() => setSelectedCondition(active ? undefined : tag)}
+                  style={[styles.condChip, active && styles.condChipActive]}
+                >
+                  <Text style={[styles.condText, active && styles.condTextActive]}>{tag}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
 
       {isOffline ? (
         <View style={styles.offlineBanner}>
@@ -220,11 +268,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: NDMU_COLORS.background,
   },
-  searchWrap: {
+  topBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
     marginHorizontal: NDMU_SPACING.md,
     marginTop: NDMU_SPACING.md,
+    marginBottom: NDMU_SPACING.sm,
+  },
+  searchWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     backgroundColor: NDMU_COLORS.surface,
     borderWidth: 1,
     borderColor: NDMU_COLORS.border,
@@ -237,20 +293,68 @@ const styles = StyleSheet.create({
     color: NDMU_COLORS.textPrimary,
     fontSize: 13,
   },
-  clearBtn: {
-    paddingLeft: 8,
+  filterBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: NDMU_RADIUS.md,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    backgroundColor: NDMU_COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
   },
-  clearBtnText: {
+  filterBtnActive: {
+    backgroundColor: NDMU_COLORS.primary,
+    borderColor: NDMU_COLORS.primary,
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    minWidth: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: NDMU_COLORS.goldBright,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  filterBadgeText: {
+    color: NDMU_COLORS.primaryDark,
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  filterDropdown: {
+    marginHorizontal: NDMU_SPACING.md,
+    marginBottom: NDMU_SPACING.sm,
+    padding: NDMU_SPACING.md,
+    backgroundColor: NDMU_COLORS.surface,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    borderRadius: NDMU_RADIUS.md,
+  },
+  filterHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  filterLabel: {
+    color: NDMU_COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+    marginBottom: 6,
+  },
+  resetText: {
     color: NDMU_COLORS.primary,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
-    paddingHorizontal: NDMU_SPACING.md,
-    paddingVertical: NDMU_SPACING.sm,
   },
   chip: {
     paddingHorizontal: 10,
@@ -276,8 +380,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
-    paddingHorizontal: NDMU_SPACING.md,
-    paddingBottom: NDMU_SPACING.sm,
   },
   condChip: {
     paddingHorizontal: 8,

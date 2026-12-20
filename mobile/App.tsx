@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
+import { ToastBanner, ToastData, ToastTone } from './src/components/ToastBanner';
 import { AppBriefingScreen } from './src/screens/AppBriefingScreen';
 import { CatalogScreen } from './src/screens/CatalogScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
@@ -34,6 +35,15 @@ export default function App() {
   const [selectedListingId, setSelectedListingId] = useState<string | null>(null);
   const [activeChat, setActiveChat] = useState<{ room: ChatRoom; title: string } | null>(null);
   const [isOffline, setIsOffline] = useState(false);
+  const [toast, setToast] = useState<ToastData | null>(null);
+
+  const showToast = useCallback((message: string, tone: ToastTone = 'success') => {
+    setToast({ id: Date.now(), message, tone });
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    setToast(null);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -124,6 +134,7 @@ export default function App() {
                   isOffline={isOffline}
                   onBack={() => setSelectedListingId(null)}
                   onOpenChat={openChat}
+                  onNotify={showToast}
                 />
               ) : activeTab === 'catalog' ? (
                 <CatalogScreen
@@ -136,6 +147,7 @@ export default function App() {
                   authToken={authToken}
                   isOffline={isOffline}
                   onCreated={() => setActiveTab('catalog')}
+                  onNotify={showToast}
                 />
               ) : activeTab === 'chats' ? (
                 <ChatsListScreen
@@ -148,9 +160,16 @@ export default function App() {
                   authToken={authToken}
                   currentUser={currentUser}
                   onOpenListing={(id) => setSelectedListingId(id)}
+                  onNotify={showToast}
                 />
               )}
             </View>
+
+            <ToastBanner
+              toast={toast}
+              onDismiss={dismissToast}
+              bottomOffset={activeChat ? 64 : 68}
+            />
 
             {!activeChat ? (
               <View style={styles.tabBar}>

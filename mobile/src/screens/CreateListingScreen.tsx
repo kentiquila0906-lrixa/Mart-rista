@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
 import { compressAndUploadImage } from '../services/cloudinary';
 import { CONDITION_TAGS, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
@@ -20,9 +20,15 @@ interface Props {
   authToken: string;
   isOffline: boolean;
   onCreated: () => void;
+  onNotify: (message: string, tone?: ToastTone) => void;
 }
 
-export const CreateListingScreen: React.FC<Props> = ({ authToken, isOffline, onCreated }) => {
+export const CreateListingScreen: React.FC<Props> = ({
+  authToken,
+  isOffline,
+  onCreated,
+  onNotify,
+}) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
@@ -42,46 +48,49 @@ export const CreateListingScreen: React.FC<Props> = ({ authToken, isOffline, onC
   const pickPhoto = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission needed', 'Please allow photo access to attach a listing image.');
+      onNotify('Please allow photo access to attach a listing image.', 'error');
       return;
     }
 
+    // allowsEditing: false lets students select & confirm directly without being forced into a cropper
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.8,
+      allowsEditing: false,
+      quality: 0.85,
     });
 
     if (!result.canceled && result.assets[0]?.uri) {
       setLocalImageUri(result.assets[0].uri);
+      onNotify('Photo selected and ready to publish.', 'info');
     }
   };
 
   const takePhoto = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Camera permission needed', 'Please allow camera access to snap a photo of your item.');
+      onNotify('Please allow camera access to snap a photo.', 'error');
       return;
     }
 
     const result = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      quality: 0.8,
+      allowsEditing: false,
+      quality: 0.85,
     });
 
     if (!result.canceled && result.assets[0]?.uri) {
       setLocalImageUri(result.assets[0].uri);
+      onNotify('Photo captured and ready to publish.', 'info');
     }
   };
 
   const handleSubmit = async () => {
     if (isOffline) {
-      Alert.alert('Offline', 'Reconnect to the network before posting a new listing.');
+      onNotify('Reconnect to the network before posting a new listing.', 'error');
       return;
     }
     const numericPrice = Number(price);
     if (title.trim().length < 3 || description.trim().length < 5 || Number.isNaN(numericPrice) || numericPrice < 0) {
-      Alert.alert('Check fields', 'Enter a valid title (3+ chars), description (5+ chars), and PHP price.');
+      onNotify('Enter a valid title (3+ chars), description (5+ chars), and PHP price.', 'error');
       return;
     }
 
@@ -104,12 +113,11 @@ export const CreateListingScreen: React.FC<Props> = ({ authToken, isOffline, onC
         authToken
       );
 
-      const flaggedNote =
-        res.listing.status === 'flagged'
-          ? '\n\nNote: This listing was flagged by Gemini anomaly screening for OSAS review.'
-          : '';
-
-      Alert.alert('Listing Posted', `Your course material is now submitted.${flaggedNote}`);
+      if (res.listing.status === 'flagged') {
+        onNotify('Listing submitted — flagged by AI screening for OSAS review.', 'info');
+      } else {
+        onNotify('Listing published to the NDMU catalog!', 'success');
+      }
       setTitle('');
       setDescription('');
       setPrice('');
@@ -117,7 +125,7 @@ export const CreateListingScreen: React.FC<Props> = ({ authToken, isOffline, onC
       setSelectedCourseId(null);
       onCreated();
     } catch (err: unknown) {
-      Alert.alert('Upload Failed', err instanceof Error ? err.message : 'Could not post listing.');
+      onNotify(err instanceof Error ? err.message : 'Could not post listing.', 'error');
     } finally {
       setSubmitting(false);
     }
