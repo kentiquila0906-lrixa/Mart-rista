@@ -21,6 +21,10 @@ export interface DevUser {
   user_id: string;
   email: string;
   full_name: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  program_course?: string | null;
+  year_level?: string | null;
   role: 'student' | 'admin';
   credibility_score: number;
   account_status: 'active' | 'warned' | 'suspended';

@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
+import { AppBriefingScreen } from './src/screens/AppBriefingScreen';
 import { CatalogScreen } from './src/screens/CatalogScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { ChatsListScreen } from './src/screens/ChatsListScreen';
@@ -28,6 +29,7 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<DevUser | null>(null);
+  const [showBriefing, setShowBriefing] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('catalog');
   const [selectedListingId, setSelectedListingId] = useState<string | null>(null);
   const [activeChat, setActiveChat] = useState<{ room: ChatRoom; title: string } | null>(null);
@@ -56,10 +58,11 @@ export default function App() {
     };
   }, []);
 
-  const handleAuthenticated = async (token: string, user: DevUser) => {
+  const handleAuthenticated = async (token: string, user: DevUser, isNewUser: boolean) => {
     await saveAuthToken(token);
     setAuthToken(token);
     setCurrentUser(user);
+    setShowBriefing(isNewUser);
     setActiveTab('catalog');
   };
 
@@ -67,6 +70,7 @@ export default function App() {
     await clearAuthToken();
     setAuthToken(null);
     setCurrentUser(null);
+    setShowBriefing(false);
     setSelectedListingId(null);
     setActiveChat(null);
   };
@@ -87,6 +91,8 @@ export default function App() {
           </View>
         ) : !authToken || !currentUser ? (
           <LoginScreen onAuthenticated={handleAuthenticated} />
+        ) : showBriefing ? (
+          <AppBriefingScreen user={currentUser} onFinish={() => setShowBriefing(false)} />
         ) : (
           <>
             <View style={styles.header}>

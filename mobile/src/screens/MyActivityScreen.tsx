@@ -73,6 +73,11 @@ export const MyActivityScreen: React.FC<Props> = ({ authToken, currentUser, onOp
           <View style={{ flex: 1 }}>
             <Text style={styles.name}>{currentUser.full_name}</Text>
             <Text style={styles.email}>{currentUser.email}</Text>
+            {currentUser.program_course || currentUser.year_level ? (
+              <Text style={styles.email}>
+                {[currentUser.program_course, currentUser.year_level].filter(Boolean).join(' • ')}
+              </Text>
+            ) : null}
           </View>
           <View style={styles.credBadge}>
             <Text style={styles.credText}>★ {Number(currentUser.credibility_score).toFixed(2)}</Text>

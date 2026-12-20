@@ -17,6 +17,7 @@ const requestOtpSchema = z.object({
     .trim()
     .toLowerCase()
     .regex(NDMU_EMAIL_REGEX, 'Only official @ndmu.edu.ph email addresses are allowed.'),
+  mode: z.enum(['signup', 'signin']).optional(),
 });
 
 const verifyOtpSchema = z.object({
@@ -26,7 +27,11 @@ const verifyOtpSchema = z.object({
     .toLowerCase()
     .regex(NDMU_EMAIL_REGEX, 'Only official @ndmu.edu.ph email addresses are allowed.'),
   otp: z.string().trim().regex(/^\d{6}$/, 'OTP must be a 6-digit numeric code.'),
+  first_name: z.string().trim().min(1).max(60).optional(),
+  last_name: z.string().trim().min(1).max(60).optional(),
   full_name: z.string().trim().min(2).max(120).optional(),
+  program_course: z.string().trim().min(2).max(120).optional(),
+  year_level: z.string().trim().min(1).max(20).optional(),
   college_id: z.string().uuid().optional(),
 });
 
@@ -63,16 +68,26 @@ router.post('/request-otp', otpRequestLimiter, async (req, res, next) => {
       });
     }
 
-    const { email } = parsed.data;
+    const { email, mode } = parsed.data;
 
-    // Block suspended accounts early before dispatching an email
+    // Check account existence & suspension status
     const existingUser = await query(
-      `SELECT account_status FROM users WHERE email = $1`,
+      `SELECT user_id, account_status FROM users WHERE email = $1`,
       [email]
     );
     if (existingUser.rows.length > 0 && existingUser.rows[0].account_status === 'suspended') {
       return res.status(403).json({
         error: 'Account is suspended. Contact NDMU OSAS moderation.',
+      });
+    }
+    if (mode === 'signin' && existingUser.rows.length === 0) {
+      return res.status(404).json({
+        error: 'No account found for this @ndmu.edu.ph email. Please tap Sign Up to register.',
+      });
+    }
+    if (mode === 'signup' && existingUser.rows.length > 0) {
+      return res.status(409).json({
+        error: 'This @ndmu.edu.ph email is already registered. Please tap Sign In instead.',
       });
     }
 
@@ -115,7 +130,7 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res, next) => {
       });
     }
 
-    const { email, otp, full_name, college_id } = parsed.data;
+    const { email, otp, first_name, last_name, full_name, program_course, year_level, college_id } = parsed.data;
 
     const otpRes = await query(
       `SELECT otp_id, otp_hash, attempts, locked, expires_at
@@ -161,9 +176,11 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res, next) => {
     // Consume OTP on success
     await query(`UPDATE auth_otps SET consumed_at = NOW() WHERE otp_id = $1`, [record.otp_id]);
 
-    // Fetch existing NDMU user or auto-register on first verified OTP
+    // Fetch existing NDMU user or register new student on first verified OTP
+    let isNewUser = false;
     let userRes = await query(
-      `SELECT u.user_id, u.email, u.full_name, u.college_id, u.role,
+      `SELECT u.user_id, u.email, u.full_name, u.first_name, u.last_name,
+              u.program_course, u.year_level, u.college_id, u.role,
               u.credibility_score::float AS credibility_score,
               u.account_status, col.college_code
        FROM users u
@@ -173,15 +190,31 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res, next) => {
     );
 
     if (userRes.rows.length === 0) {
-      const displayName = full_name || deriveNameFromEmail(email);
+      isNewUser = true;
+      const combinedName =
+        first_name && last_name
+          ? `${first_name} ${last_name}`
+          : full_name || deriveNameFromEmail(email);
+      const safeFirst = first_name || combinedName.split(' ')[0];
+      const safeLast = last_name || combinedName.split(' ').slice(1).join(' ') || null;
+
       const inserted = await query(
-        `INSERT INTO users (email, full_name, college_id, role)
-         VALUES ($1, $2, $3, 'student')
+        `INSERT INTO users (email, full_name, first_name, last_name, program_course, year_level, college_id, role)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'student')
          RETURNING user_id`,
-        [email, displayName, college_id || null]
+        [
+          email,
+          combinedName,
+          safeFirst,
+          safeLast,
+          program_course || null,
+          year_level || null,
+          college_id || null,
+        ]
       );
       userRes = await query(
-        `SELECT u.user_id, u.email, u.full_name, u.college_id, u.role,
+        `SELECT u.user_id, u.email, u.full_name, u.first_name, u.last_name,
+                u.program_course, u.year_level, u.college_id, u.role,
                 u.credibility_score::float AS credibility_score,
                 u.account_status, col.college_code
          FROM users u
@@ -199,7 +232,7 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res, next) => {
     }
 
     const token = signUserToken(user);
-    return res.json({ token, user });
+    return res.json({ token, user, is_new_user: isNewUser });
   } catch (err) {
     return next(err);
   }

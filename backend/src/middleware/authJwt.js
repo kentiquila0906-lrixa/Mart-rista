@@ -40,7 +40,8 @@ async function resolveAuthenticatedUser(token) {
   }
 
   const result = await query(
-    `SELECT u.user_id, u.email, u.full_name, u.college_id, u.role,
+    `SELECT u.user_id, u.email, u.full_name, u.first_name, u.last_name,
+            u.program_course, u.year_level, u.college_id, u.role,
             u.credibility_score::float AS credibility_score,
             u.account_status, col.college_code
      FROM users u

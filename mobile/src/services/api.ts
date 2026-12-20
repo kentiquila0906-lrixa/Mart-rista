@@ -42,19 +42,23 @@ async function request<T>(
 }
 
 export const api = {
-  requestOtp: (email: string) =>
+  requestOtp: (email: string, mode?: 'signup' | 'signin') =>
     request<{ sent: boolean; email: string; expires_in_minutes: number; message: string }>(
       '/api/auth/request-otp',
-      { method: 'POST', body: JSON.stringify({ email }) }
+      { method: 'POST', body: JSON.stringify({ email, mode }) }
     ),
 
   verifyOtp: (payload: {
     email: string;
     otp: string;
+    first_name?: string;
+    last_name?: string;
     full_name?: string;
+    program_course?: string;
+    year_level?: string;
     college_id?: string;
   }) =>
-    request<{ token: string; user: DevUser }>('/api/auth/verify-otp', {
+    request<{ token: string; user: DevUser; is_new_user: boolean }>('/api/auth/verify-otp', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
