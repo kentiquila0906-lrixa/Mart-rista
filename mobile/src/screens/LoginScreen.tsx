@@ -188,7 +188,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               }}
               style={styles.primaryBtn}
             >
-              <Text style={styles.primaryBtnText}>Sign Up (New Student)</Text>
+              <Text style={styles.primaryBtnText}>Sign Up</Text>
             </Pressable>
 
             <Pressable
@@ -198,7 +198,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               }}
               style={styles.outlineBtn}
             >
-              <Text style={styles.outlineBtnText}>Sign In (Returning Student)</Text>
+              <Text style={styles.outlineBtnText}>Sign In</Text>
             </Pressable>
           </View>
         ) : null}
@@ -420,7 +420,12 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: NDMU_COLORS.background },
-  scrollContent: { padding: NDMU_SPACING.lg, paddingTop: 22, paddingBottom: 36 },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    padding: NDMU_SPACING.lg,
+    paddingVertical: 24,
+  },
   heroCard: {
     backgroundColor: NDMU_COLORS.primary,
     borderRadius: NDMU_RADIUS.lg,
