@@ -45,23 +45,25 @@ export const CreateListingScreen: React.FC<Props> = ({
       .catch(() => {});
   }, []);
 
-  const pickPhoto = async () => {
+  const pickPhoto = async (withCrop = false) => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       onNotify('Please allow photo access to attach a listing image.', 'error');
       return;
     }
 
-    // allowsEditing: false lets students select & confirm directly without being forced into a cropper
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: false,
+      allowsEditing: withCrop,
       quality: 0.85,
     });
 
     if (!result.canceled && result.assets[0]?.uri) {
       setLocalImageUri(result.assets[0].uri);
-      onNotify('Photo selected and ready to publish.', 'info');
+      onNotify(
+        withCrop ? 'Cropped photo ready to publish.' : 'Photo selected and ready to publish.',
+        'info'
+      );
     }
   };
 
@@ -208,14 +210,30 @@ export const CreateListingScreen: React.FC<Props> = ({
         <Pressable onPress={takePhoto} style={[styles.photoBtn, { flex: 1 }]}>
           <Text style={styles.photoBtnText}>Take Photo</Text>
         </Pressable>
-        <Pressable onPress={pickPhoto} style={[styles.photoBtn, { flex: 1 }]}>
+        <Pressable onPress={() => pickPhoto(false)} style={[styles.photoBtn, { flex: 1 }]}>
           <Text style={styles.photoBtnText}>
-            {localImageUri ? 'Change Gallery' : 'Pick Gallery'}
+            {localImageUri ? 'Change Photo' : 'Pick Gallery'}
           </Text>
         </Pressable>
       </View>
       {localImageUri ? (
-        <Image source={{ uri: localImageUri }} style={styles.preview} resizeMode="cover" />
+        <View style={styles.previewWrap}>
+          <Image source={{ uri: localImageUri }} style={styles.preview} resizeMode="cover" />
+          <View style={styles.previewActions}>
+            <Pressable onPress={() => pickPhoto(true)} style={styles.cropBtn}>
+              <Text style={styles.cropBtnText}>Crop Photo</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setLocalImageUri(null);
+                onNotify('Photo removed.', 'info');
+              }}
+              style={styles.removeBtn}
+            >
+              <Text style={styles.removeBtnText}>Remove</Text>
+            </Pressable>
+          </View>
+        </View>
       ) : null}
 
       <Pressable
@@ -317,11 +335,46 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 13,
   },
+  previewWrap: {
+    marginTop: 10,
+  },
   preview: {
     width: '100%',
     height: 170,
     borderRadius: NDMU_RADIUS.sm,
-    marginTop: 10,
+  },
+  previewActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  cropBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: NDMU_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.gold,
+    backgroundColor: NDMU_COLORS.goldSoft,
+    alignItems: 'center',
+  },
+  cropBtnText: {
+    color: '#855D00',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  removeBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: NDMU_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.dangerBorder,
+    backgroundColor: NDMU_COLORS.dangerBg,
+    alignItems: 'center',
+  },
+  removeBtnText: {
+    color: NDMU_COLORS.dangerText,
+    fontSize: 12,
+    fontWeight: '700',
   },
   submitBtn: {
     marginTop: 22,
