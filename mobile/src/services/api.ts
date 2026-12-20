@@ -18,15 +18,15 @@ const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://192.168.100.39:5000'
 async function request<T>(
   path: string,
   options: RequestInit = {},
-  devUserId?: string
+  token?: string
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
   };
 
-  if (devUserId) {
-    headers['x-dev-user-id'] = devUserId;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
 
   const res = await fetch(`${API_URL}${path}`, {
@@ -42,14 +42,31 @@ async function request<T>(
 }
 
 export const api = {
+  requestOtp: (email: string) =>
+    request<{ sent: boolean; email: string; expires_in_minutes: number; message: string }>(
+      '/api/auth/request-otp',
+      { method: 'POST', body: JSON.stringify({ email }) }
+    ),
+
+  verifyOtp: (payload: {
+    email: string;
+    otp: string;
+    full_name?: string;
+    college_id?: string;
+  }) =>
+    request<{ token: string; user: DevUser }>('/api/auth/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getMe: (token: string) => request<{ user: DevUser }>('/api/auth/me', {}, token),
+
   getColleges: () => request<{ colleges: College[] }>('/api/academic/colleges'),
 
   getCourses: (collegeCode?: CollegeCode) => {
     const qs = collegeCode ? `?college_code=${encodeURIComponent(collegeCode)}` : '';
     return request<{ courses: Course[] }>(`/api/academic/courses${qs}`);
   },
-
-  getDevUsers: () => request<{ users: DevUser[] }>('/api/academic/dev-users'),
 
   getListings: (
     params: {
@@ -58,7 +75,7 @@ export const api = {
       limit?: number;
       offset?: number;
     },
-    devUserId: string
+    token: string
   ) => {
     const searchParams = new URLSearchParams();
     searchParams.set('limit', String(params.limit ?? 20));
@@ -68,14 +85,14 @@ export const api = {
     return request<{ count: number; listings: ListingSummary[] }>(
       `/api/listings?${searchParams.toString()}`,
       {},
-      devUserId
+      token
     );
   },
 
-  getListingDetail: (listingId: string, devUserId: string) =>
-    request<{ listing: ListingDetail }>(`/api/listings/${listingId}`, {}, devUserId),
+  getListingDetail: (listingId: string, token: string) =>
+    request<{ listing: ListingDetail }>(`/api/listings/${listingId}`, {}, token),
 
-  getUploadSignature: (devUserId: string) =>
+  getUploadSignature: (token: string) =>
     request<{
       cloud_name: string;
       api_key: string;
@@ -84,7 +101,7 @@ export const api = {
       folder: string;
       allowed_formats: string;
       max_file_size: number;
-    }>('/api/listings/upload-signature', { method: 'POST', body: JSON.stringify({}) }, devUserId),
+    }>('/api/listings/upload-signature', { method: 'POST', body: JSON.stringify({}) }, token),
 
   createListing: (
     payload: {
@@ -95,12 +112,12 @@ export const api = {
       course_id?: string | null;
       image_url?: string | null;
     },
-    devUserId: string
+    token: string
   ) =>
     request<{ listing: ListingDetail; ai_processed: boolean; ai_warning: string | null }>(
       '/api/listings',
       { method: 'POST', body: JSON.stringify(payload) },
-      devUserId
+      token
     ),
 
   semanticSearch: (
@@ -111,66 +128,66 @@ export const api = {
       limit?: number;
       offset?: number;
     },
-    devUserId: string
+    token: string
   ) =>
     request<{ query: string; count: number; results: ListingSummary[] }>(
       '/api/search',
       { method: 'POST', body: JSON.stringify({ ...payload, limit: payload.limit ?? 20 }) },
-      devUserId
+      token
     ),
 
-  getChatRooms: (devUserId: string) =>
-    request<{ rooms: ChatRoom[] }>('/api/chat/rooms', {}, devUserId),
+  getChatRooms: (token: string) =>
+    request<{ rooms: ChatRoom[] }>('/api/chat/rooms', {}, token),
 
-  createOrGetChatRoom: (listingId: string, devUserId: string) =>
+  createOrGetChatRoom: (listingId: string, token: string) =>
     request<{ room: ChatRoom }>(
       '/api/chat/rooms',
       { method: 'POST', body: JSON.stringify({ listing_id: listingId }) },
-      devUserId
+      token
     ),
 
-  getRoomMessages: (roomId: string, devUserId: string, limit = 20, offset = 0) =>
+  getRoomMessages: (roomId: string, token: string, limit = 20, offset = 0) =>
     request<{ messages: ChatMessage[] }>(
       `/api/chat/rooms/${roomId}/messages?limit=${limit}&offset=${offset}`,
       {},
-      devUserId
+      token
     ),
 
-  getTransactions: (devUserId: string) =>
-    request<{ transactions: Transaction[] }>('/api/transactions', {}, devUserId),
+  getTransactions: (token: string) =>
+    request<{ transactions: Transaction[] }>('/api/transactions', {}, token),
 
   createTransaction: (
     payload: { listing_id: string; meetup_zone: MeetupZone; payment_mode: PaymentMode },
-    devUserId: string
+    token: string
   ) =>
     request<{ transaction: Transaction }>(
       '/api/transactions',
       { method: 'POST', body: JSON.stringify(payload) },
-      devUserId
+      token
     ),
 
-  confirmTransaction: (transactionId: string, devUserId: string) =>
+  confirmTransaction: (transactionId: string, token: string) =>
     request<{ transaction: Transaction }>(
       `/api/transactions/${transactionId}/confirm`,
       { method: 'PATCH', body: JSON.stringify({}) },
-      devUserId
+      token
     ),
 
-  cancelTransaction: (transactionId: string, devUserId: string) =>
+  cancelTransaction: (transactionId: string, token: string) =>
     request<{ transaction: Transaction }>(
       `/api/transactions/${transactionId}/cancel`,
       { method: 'PATCH', body: JSON.stringify({}) },
-      devUserId
+      token
     ),
 
   rateTransaction: (
     transactionId: string,
     payload: { score: number; comment?: string },
-    devUserId: string
+    token: string
   ) =>
     request<{ reviewee_credibility: number | null }>(
       `/api/transactions/${transactionId}/rate`,
       { method: 'POST', body: JSON.stringify(payload) },
-      devUserId
+      token
     ),
 };

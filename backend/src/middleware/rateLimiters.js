@@ -26,8 +26,31 @@ const aiEmbedLimiter = rateLimit({
   message: { error: 'Listing creation/update rate limit reached. Please try again shortly.' },
 });
 
+// Strict OTP request limit per ndmu-security-hardening: max 3 per 10 minutes per email/IP
+const otpRequestLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 3,
+  keyGenerator: (req) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    return `${req.ip}:${email}`;
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many OTP requests. Maximum 3 requests per 10 minutes.' },
+});
+
+const otpVerifyLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many verification attempts. Please wait 10 minutes.' },
+});
+
 module.exports = {
   generalApiLimiter,
   aiSearchLimiter,
   aiEmbedLimiter,
+  otpRequestLimiter,
+  otpVerifyLimiter,
 };

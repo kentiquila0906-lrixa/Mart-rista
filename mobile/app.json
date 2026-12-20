@@ -20,7 +20,8 @@
           "photosPermission": "Allow Mart-rista NDMU to access your photos to upload compressed course material images."
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-secure-store"
     ]
   }
 }

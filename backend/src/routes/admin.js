@@ -1,7 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 const { query } = require('../db/pool');
-const { requireAdmin } = require('../middleware/devAuth');
+const { requireAdmin } = require('../middleware/authJwt');
 const { recalculateCredibility } = require('../services/aiClient');
 
 const router = express.Router();

@@ -16,14 +16,14 @@ import { NDMU_COLLEGES, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/
 import { CollegeCode, ListingSummary } from '../types';
 
 interface Props {
-  devUserId: string;
+  authToken: string;
   onOpenListing: (listing: ListingSummary) => void;
   onOfflineChange?: (offline: boolean) => void;
 }
 
 const PAGE_LIMIT = 20;
 
-export const CatalogScreen: React.FC<Props> = ({ devUserId, onOpenListing, onOfflineChange }) => {
+export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOfflineChange }) => {
   const [selectedCollege, setSelectedCollege] = useState<CollegeCode | undefined>(undefined);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -61,7 +61,7 @@ export const CatalogScreen: React.FC<Props> = ({ devUserId, onOpenListing, onOff
               limit: PAGE_LIMIT,
               offset: 0,
             },
-            devUserId
+            authToken
           );
           items = res.results;
         } else {
@@ -71,7 +71,7 @@ export const CatalogScreen: React.FC<Props> = ({ devUserId, onOpenListing, onOff
               limit: PAGE_LIMIT,
               offset: 0,
             },
-            devUserId
+            authToken
           );
           items = res.listings;
           await saveCachedListings(items);
@@ -94,7 +94,7 @@ export const CatalogScreen: React.FC<Props> = ({ devUserId, onOpenListing, onOff
         setRefreshing(false);
       }
     },
-    [debouncedQuery, selectedCollege, devUserId, onOfflineChange]
+    [debouncedQuery, selectedCollege, authToken, onOfflineChange]
   );
 
   useEffect(() => {

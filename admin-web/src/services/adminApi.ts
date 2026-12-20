@@ -1,7 +1,17 @@
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+const TOKEN_STORAGE_KEY = 'mart_rista_admin_jwt_v1';
 
-// Seeded NDMU OSAS Moderator UUID for Phase 5 (replaced by Admin JWT login in Phase 6)
-const DEV_ADMIN_USER_ID = '33333333-3333-4333-8333-333333333333';
+export function getAdminToken(): string | null {
+  return sessionStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setAdminToken(token: string): void {
+  sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+}
+
+export function clearAdminToken(): void {
+  sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+}
 
 export interface FlaggedListing {
   listing_id: string;
@@ -73,13 +83,19 @@ export interface AuditLog {
 }
 
 async function adminFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getAdminToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string>),
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   const res = await fetch(`${API_URL}${path}`, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      'x-dev-user-id': DEV_ADMIN_USER_ID,
-      ...(options.headers as Record<string, string>),
-    },
+    headers,
   });
 
   const data = await res.json().catch(() => ({}));
@@ -90,6 +106,26 @@ async function adminFetch<T>(path: string, options: RequestInit = {}): Promise<T
 }
 
 export const adminApi = {
+  adminLogin: (email: string, password: string) =>
+    adminFetch<{ token: string; user: AdminUser }>('/api/auth/admin-login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+
+  requestOtp: (email: string) =>
+    adminFetch<{ sent: boolean; message: string }>('/api/auth/request-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+
+  verifyOtp: (email: string, otp: string) =>
+    adminFetch<{ token: string; user: AdminUser }>('/api/auth/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, otp }),
+    }),
+
+  getMe: () => adminFetch<{ user: AdminUser }>('/api/auth/me'),
+
   getFlaggedListings: () =>
     adminFetch<{ count: number; listings: FlaggedListing[] }>('/api/admin/flagged-listings?limit=50'),
 

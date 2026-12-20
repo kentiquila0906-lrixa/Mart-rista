@@ -46,24 +46,4 @@ router.get('/courses', async (req, res, next) => {
   }
 });
 
-// Dev-only endpoint for Phase 4 Dev User Switcher (removed in Phase 6)
-router.get('/dev-users', async (_req, res, next) => {
-  if (process.env.NODE_ENV === 'production') {
-    return res.status(404).json({ error: 'Not available in production.' });
-  }
-  try {
-    const result = await query(
-      `SELECT u.user_id, u.email, u.full_name, u.role,
-              u.credibility_score::float AS credibility_score,
-              u.account_status, col.college_code
-       FROM users u
-       LEFT JOIN colleges col ON u.college_id = col.college_id
-       ORDER BY u.role ASC, u.full_name ASC`
-    );
-    return res.json({ users: result.rows });
-  } catch (err) {
-    return next(err);
-  }
-});
-
 module.exports = router;

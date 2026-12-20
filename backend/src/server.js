@@ -8,8 +8,9 @@ const { Server } = require('socket.io');
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 const { query } = require('./db/pool');
-const { devAuth } = require('./middleware/devAuth');
+const { requireAuth } = require('./middleware/authJwt');
 const { generalApiLimiter } = require('./middleware/rateLimiters');
+const authRoutes = require('./routes/auth');
 const academicRoutes = require('./routes/academic');
 const listingsRoutes = require('./routes/listings');
 const searchRoutes = require('./routes/search');
@@ -44,12 +45,16 @@ app.get('/health', async (_req, res) => {
   }
 });
 
+// Public auth + academic lookup endpoints
+app.use('/api/auth', authRoutes);
 app.use('/api/academic', academicRoutes);
-app.use('/api/listings', devAuth, listingsRoutes);
-app.use('/api/search', devAuth, searchRoutes);
-app.use('/api/chat', devAuth, chatRoutes);
-app.use('/api/transactions', devAuth, transactionsRoutes);
-app.use('/api/admin', devAuth, adminRoutes);
+
+// Protected closed-loop @ndmu.edu.ph endpoints (strict JWT + suspended check)
+app.use('/api/listings', requireAuth, listingsRoutes);
+app.use('/api/search', requireAuth, searchRoutes);
+app.use('/api/chat', requireAuth, chatRoutes);
+app.use('/api/transactions', requireAuth, transactionsRoutes);
+app.use('/api/admin', requireAuth, adminRoutes);
 
 app.use((err, _req, res, _next) => {
   console.error('[API ERROR]', err.message);

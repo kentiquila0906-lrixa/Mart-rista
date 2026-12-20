@@ -3,12 +3,12 @@ import { api } from './api';
 
 /**
  * Compresses and resizes a listing photo client-side (max width 1080px, JPEG 0.7)
- * per ndmu-low-end-optimization, requests a signed upload signature from our backend
- * (keeping CLOUDINARY_API_SECRET strictly server-side), and uploads to Cloudinary CDN.
+ * per ndmu-low-end-optimization, requests a JWT-authenticated signed upload signature
+ * from our backend, and uploads to Cloudinary CDN.
  */
 export async function compressAndUploadImage(
   localUri: string,
-  devUserId: string
+  token: string
 ): Promise<string> {
   const manipulated = await ImageManipulator.manipulateAsync(
     localUri,
@@ -20,7 +20,7 @@ export async function compressAndUploadImage(
     throw new Error('Failed to encode compressed image for upload.');
   }
 
-  const sig = await api.getUploadSignature(devUserId);
+  const sig = await api.getUploadSignature(token);
 
   const response = await fetch(
     `https://api.cloudinary.com/v1_1/${sig.cloud_name}/image/upload`,

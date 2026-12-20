@@ -20,11 +20,18 @@ import { ChatMessage, ChatRoom, SafetyWarningEvent } from '../types';
 interface Props {
   room: ChatRoom;
   listingTitle: string;
-  devUserId: string;
+  authToken: string;
+  currentUserId: string;
   onBack: () => void;
 }
 
-export const ChatScreen: React.FC<Props> = ({ room, listingTitle, devUserId, onBack }) => {
+export const ChatScreen: React.FC<Props> = ({
+  room,
+  listingTitle,
+  authToken,
+  currentUserId,
+  onBack,
+}) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [input, setInput] = useState('');
@@ -34,7 +41,7 @@ export const ChatScreen: React.FC<Props> = ({ room, listingTitle, devUserId, onB
   useEffect(() => {
     let mounted = true;
     api
-      .getRoomMessages(room.room_id, devUserId, 20, 0)
+      .getRoomMessages(room.room_id, authToken, 20, 0)
       .then((res) => {
         if (!mounted) return;
         setMessages(res.messages);
@@ -48,7 +55,7 @@ export const ChatScreen: React.FC<Props> = ({ room, listingTitle, devUserId, onB
         if (mounted) setLoading(false);
       });
 
-    const socket = createChatSocket(devUserId);
+    const socket = createChatSocket(authToken);
     socketRef.current = socket;
 
     socket.on('connect', () => {
@@ -71,7 +78,7 @@ export const ChatScreen: React.FC<Props> = ({ room, listingTitle, devUserId, onB
       mounted = false;
       socket.disconnect();
     };
-  }, [room.room_id, devUserId]);
+  }, [room.room_id, authToken]);
 
   const handleSend = () => {
     const trimmed = input.trim();
@@ -85,7 +92,7 @@ export const ChatScreen: React.FC<Props> = ({ room, listingTitle, devUserId, onB
 
   const renderMessage = useCallback(
     ({ item }: { item: ChatMessage }) => {
-      const isMine = item.sender_id === devUserId;
+      const isMine = item.sender_id === currentUserId;
       return (
         <View style={[styles.bubbleWrap, isMine ? styles.alignRight : styles.alignLeft]}>
           <View style={[styles.bubble, isMine ? styles.myBubble : styles.peerBubble]}>
@@ -98,7 +105,7 @@ export const ChatScreen: React.FC<Props> = ({ room, listingTitle, devUserId, onB
         </View>
       );
     },
-    [devUserId]
+    [currentUserId]
   );
 
   return (

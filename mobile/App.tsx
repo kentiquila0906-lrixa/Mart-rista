@@ -1,60 +1,66 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { DevUserSwitcher } from './src/components/DevUserSwitcher';
 import { CatalogScreen } from './src/screens/CatalogScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { ChatsListScreen } from './src/screens/ChatsListScreen';
 import { CreateListingScreen } from './src/screens/CreateListingScreen';
 import { ListingDetailScreen } from './src/screens/ListingDetailScreen';
+import { LoginScreen } from './src/screens/LoginScreen';
 import { api } from './src/services/api';
+import { clearAuthToken, loadAuthToken, saveAuthToken } from './src/services/authStorage';
 import { NDMU_COLORS, NDMU_SPACING } from './src/theme/ndmuTheme';
 import { ChatRoom, DevUser } from './src/types';
 
 type ActiveTab = 'catalog' | 'sell' | 'chats';
 
-const FALLBACK_USERS: DevUser[] = [
-  {
-    user_id: '22222222-2222-4222-8222-222222222222',
-    email: 'juan.delacruz@ndmu.edu.ph',
-    full_name: 'Juan Dela Cruz',
-    role: 'student',
-    credibility_score: 5.0,
-    account_status: 'active',
-    college_code: 'CHS',
-  },
-  {
-    user_id: '11111111-1111-4111-8111-111111111111',
-    email: 'maria.santos@ndmu.edu.ph',
-    full_name: 'Maria Santos',
-    role: 'student',
-    credibility_score: 4.85,
-    account_status: 'active',
-    college_code: 'CEAC',
-  },
-];
-
 export default function App() {
-  const [devUsers, setDevUsers] = useState<DevUser[]>(FALLBACK_USERS);
-  const [activeUser, setActiveUser] = useState<DevUser>(FALLBACK_USERS[0]);
+  const [booting, setBooting] = useState(true);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<DevUser | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('catalog');
   const [selectedListingId, setSelectedListingId] = useState<string | null>(null);
   const [activeChat, setActiveChat] = useState<{ room: ChatRoom; title: string } | null>(null);
   const [isOffline, setIsOffline] = useState(false);
 
   useEffect(() => {
-    api
-      .getDevUsers()
-      .then((res) => {
-        const students = res.users.filter((u) => u.role === 'student');
-        if (students.length > 0) {
-          setDevUsers(res.users);
-          setActiveUser(students[0]);
+    let mounted = true;
+    (async () => {
+      try {
+        const storedToken = await loadAuthToken();
+        if (storedToken) {
+          const me = await api.getMe(storedToken);
+          if (mounted) {
+            setAuthToken(storedToken);
+            setCurrentUser(me.user);
+          }
         }
-      })
-      .catch(() => {});
+      } catch {
+        await clearAuthToken();
+      } finally {
+        if (mounted) setBooting(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
   }, []);
+
+  const handleAuthenticated = async (token: string, user: DevUser) => {
+    await saveAuthToken(token);
+    setAuthToken(token);
+    setCurrentUser(user);
+    setActiveTab('catalog');
+  };
+
+  const handleSignOut = async () => {
+    await clearAuthToken();
+    setAuthToken(null);
+    setCurrentUser(null);
+    setSelectedListingId(null);
+    setActiveChat(null);
+  };
 
   const openChat = (room: ChatRoom, title: string) => {
     setActiveChat({ room, title });
@@ -65,87 +71,89 @@ export default function App() {
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <StatusBar style="light" />
 
-        {/* Phase 4 Dev User Switcher Pill (removed in Phase 6 OTP lock-in) */}
-        <DevUserSwitcher
-          users={devUsers}
-          activeUser={activeUser}
-          onSelectUser={(u) => {
-            setActiveUser(u);
-            setActiveChat(null);
-          }}
-        />
-
-        {/* Official NDMU Green Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.brand}>Mart-rista</Text>
-            <Text style={styles.subtitle}>NDMU Closed-Loop Student Marketplace</Text>
+        {booting ? (
+          <View style={styles.bootWrap}>
+            <ActivityIndicator size="large" color={NDMU_COLORS.goldBright} />
+            <Text style={styles.bootText}>Verifying NDMU session...</Text>
           </View>
-          <View style={styles.verifiedPill}>
-            <Text style={styles.verifiedText}>@ndmu.edu.ph</Text>
-          </View>
-        </View>
+        ) : !authToken || !currentUser ? (
+          <LoginScreen onAuthenticated={handleAuthenticated} />
+        ) : (
+          <>
+            <View style={styles.header}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.brand}>Mart-rista</Text>
+                <Text style={styles.subtitle} numberOfLines={1}>
+                  {currentUser.full_name} • {currentUser.email}
+                </Text>
+              </View>
+              <Pressable onPress={handleSignOut} style={styles.signOutPill}>
+                <Text style={styles.signOutText}>Sign Out</Text>
+              </Pressable>
+            </View>
 
-        {/* Main Content */}
-        <View style={styles.content}>
-          {activeChat ? (
-            <ChatScreen
-              room={activeChat.room}
-              listingTitle={activeChat.title}
-              devUserId={activeUser.user_id}
-              onBack={() => setActiveChat(null)}
-            />
-          ) : selectedListingId ? (
-            <ListingDetailScreen
-              listingId={selectedListingId}
-              devUserId={activeUser.user_id}
-              isOffline={isOffline}
-              onBack={() => setSelectedListingId(null)}
-              onOpenChat={openChat}
-            />
-          ) : activeTab === 'catalog' ? (
-            <CatalogScreen
-              devUserId={activeUser.user_id}
-              onOpenListing={(item) => setSelectedListingId(item.listing_id)}
-              onOfflineChange={setIsOffline}
-            />
-          ) : activeTab === 'sell' ? (
-            <CreateListingScreen
-              devUserId={activeUser.user_id}
-              isOffline={isOffline}
-              onCreated={() => setActiveTab('catalog')}
-            />
-          ) : (
-            <ChatsListScreen devUserId={activeUser.user_id} onOpenChat={openChat} />
-          )}
-        </View>
+            <View style={styles.content}>
+              {activeChat ? (
+                <ChatScreen
+                  room={activeChat.room}
+                  listingTitle={activeChat.title}
+                  authToken={authToken}
+                  currentUserId={currentUser.user_id}
+                  onBack={() => setActiveChat(null)}
+                />
+              ) : selectedListingId ? (
+                <ListingDetailScreen
+                  listingId={selectedListingId}
+                  authToken={authToken}
+                  currentUserId={currentUser.user_id}
+                  isOffline={isOffline}
+                  onBack={() => setSelectedListingId(null)}
+                  onOpenChat={openChat}
+                />
+              ) : activeTab === 'catalog' ? (
+                <CatalogScreen
+                  authToken={authToken}
+                  onOpenListing={(item) => setSelectedListingId(item.listing_id)}
+                  onOfflineChange={setIsOffline}
+                />
+              ) : activeTab === 'sell' ? (
+                <CreateListingScreen
+                  authToken={authToken}
+                  isOffline={isOffline}
+                  onCreated={() => setActiveTab('catalog')}
+                />
+              ) : (
+                <ChatsListScreen authToken={authToken} onOpenChat={openChat} />
+              )}
+            </View>
 
-        {/* Bottom Navigation Bar */}
-        {!activeChat ? (
-          <View style={styles.tabBar}>
-            {(
-              [
-                { key: 'catalog', label: 'Catalog' },
-                { key: 'sell', label: 'Post Item' },
-                { key: 'chats', label: 'Chats' },
-              ] as const
-            ).map((tab) => {
-              const active = activeTab === tab.key && !selectedListingId;
-              return (
-                <Pressable
-                  key={tab.key}
-                  onPress={() => {
-                    setSelectedListingId(null);
-                    setActiveTab(tab.key);
-                  }}
-                  style={[styles.tabBtn, active && styles.tabBtnActive]}
-                >
-                  <Text style={[styles.tabText, active && styles.tabTextActive]}>{tab.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
+            {!activeChat ? (
+              <View style={styles.tabBar}>
+                {(
+                  [
+                    { key: 'catalog', label: 'Catalog' },
+                    { key: 'sell', label: 'Post Item' },
+                    { key: 'chats', label: 'Chats' },
+                  ] as const
+                ).map((tab) => {
+                  const active = activeTab === tab.key && !selectedListingId;
+                  return (
+                    <Pressable
+                      key={tab.key}
+                      onPress={() => {
+                        setSelectedListingId(null);
+                        setActiveTab(tab.key);
+                      }}
+                      style={[styles.tabBtn, active && styles.tabBtnActive]}
+                    >
+                      <Text style={[styles.tabText, active && styles.tabTextActive]}>{tab.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+          </>
+        )}
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -156,10 +164,22 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: NDMU_COLORS.primaryDark,
   },
+  bootWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: NDMU_COLORS.primary,
+  },
+  bootText: {
+    color: '#CBE3D5',
+    fontSize: 12,
+    marginTop: 10,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     backgroundColor: NDMU_COLORS.primary,
     paddingHorizontal: NDMU_SPACING.lg,
     paddingVertical: NDMU_SPACING.md,
@@ -176,15 +196,15 @@ const styles = StyleSheet.create({
     color: '#CBE3D5',
     fontSize: 11,
   },
-  verifiedPill: {
+  signOutPill: {
     backgroundColor: NDMU_COLORS.primaryDark,
     borderWidth: 1,
     borderColor: NDMU_COLORS.goldBright,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 999,
   },
-  verifiedText: {
+  signOutText: {
     color: NDMU_COLORS.goldBright,
     fontSize: 10,
     fontWeight: '700',

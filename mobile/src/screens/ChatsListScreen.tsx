@@ -5,23 +5,23 @@ import { NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
 import { ChatRoom } from '../types';
 
 interface Props {
-  devUserId: string;
+  authToken: string;
   onOpenChat: (room: ChatRoom, listingTitle: string) => void;
 }
 
-export const ChatsListScreen: React.FC<Props> = ({ devUserId, onOpenChat }) => {
+export const ChatsListScreen: React.FC<Props> = ({ authToken, onOpenChat }) => {
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [loading, setLoading] = useState(true);
 
   const loadRooms = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getChatRooms(devUserId);
+      const res = await api.getChatRooms(authToken);
       setRooms(res.rooms);
     } finally {
       setLoading(false);
     }
-  }, [devUserId]);
+  }, [authToken]);
 
   useEffect(() => {
     loadRooms();

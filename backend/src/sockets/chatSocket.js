@@ -1,6 +1,6 @@
 const { z } = require('zod');
 const { query } = require('../db/pool');
-const { resolveDevUser } = require('../middleware/devAuth');
+const { verifySocketJwt } = require('../middleware/authJwt');
 const { screenChatMessage } = require('../services/contactScreener');
 
 const joinRoomSchema = z.object({
@@ -28,13 +28,13 @@ async function verifyRoomParticipant(roomId, userId) {
 }
 
 function registerChatSocket(io) {
-  // Handshake auth (devAuth stub in Phases 3-5; replaced by JWT in Phase 6)
+  // Strict JWT handshake auth (Phase 6 lock-in; blocks suspended accounts immediately)
   io.use(async (socket, next) => {
     try {
-      const rawUserId =
-        socket.handshake.auth?.devUserId ||
-        socket.handshake.headers['x-dev-user-id'];
-      const user = await resolveDevUser(rawUserId);
+      const rawToken =
+        socket.handshake.auth?.token ||
+        socket.handshake.headers['authorization'];
+      const user = await verifySocketJwt(rawToken);
       socket.user = user;
       return next();
     } catch (err) {

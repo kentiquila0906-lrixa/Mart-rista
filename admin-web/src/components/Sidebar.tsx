@@ -1,10 +1,13 @@
 import React from 'react';
+import { AdminUser } from '../services/adminApi';
 
 export type AdminSection = 'queue' | 'users' | 'registry' | 'audit';
 
 interface Props {
   active: AdminSection;
+  adminUser: AdminUser;
   onSelect: (section: AdminSection) => void;
+  onSignOut: () => void;
 }
 
 const NAV_ITEMS: { key: AdminSection; label: string }[] = [
@@ -14,7 +17,7 @@ const NAV_ITEMS: { key: AdminSection; label: string }[] = [
   { key: 'audit', label: 'Audit Logs' },
 ];
 
-export const Sidebar: React.FC<Props> = ({ active, onSelect }) => (
+export const Sidebar: React.FC<Props> = ({ active, adminUser, onSelect, onSignOut }) => (
   <aside className="sidebar">
     <div className="sidebar-brand">
       <h1>Mart-rista Admin</h1>
@@ -36,9 +39,16 @@ export const Sidebar: React.FC<Props> = ({ active, onSelect }) => (
     </nav>
 
     <div className="sidebar-footer">
-      Phase 5 Dev Mode: OSAS Admin Stub
-      <br />
-      JWT Lock-In scheduled for Phase 6
+      <div style={{ fontWeight: 700, color: '#ffffff' }}>{adminUser.full_name}</div>
+      <div style={{ marginBottom: 10 }}>{adminUser.email}</div>
+      <button
+        type="button"
+        className="btn"
+        style={{ width: '100%', background: 'var(--ndmu-green-dark)', color: 'var(--ndmu-gold-bright)', borderColor: 'var(--ndmu-gold-bright)' }}
+        onClick={onSignOut}
+      >
+        Sign Out
+      </button>
     </div>
   </aside>
 );

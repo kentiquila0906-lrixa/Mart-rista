@@ -17,12 +17,12 @@ import { CONDITION_TAGS, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme
 import { ConditionTag, Course } from '../types';
 
 interface Props {
-  devUserId: string;
+  authToken: string;
   isOffline: boolean;
   onCreated: () => void;
 }
 
-export const CreateListingScreen: React.FC<Props> = ({ devUserId, isOffline, onCreated }) => {
+export const CreateListingScreen: React.FC<Props> = ({ authToken, isOffline, onCreated }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
@@ -72,7 +72,7 @@ export const CreateListingScreen: React.FC<Props> = ({ devUserId, isOffline, onC
     try {
       let imageUrl: string | null = null;
       if (localImageUri) {
-        imageUrl = await compressAndUploadImage(localImageUri, devUserId);
+        imageUrl = await compressAndUploadImage(localImageUri, authToken);
       }
 
       const res = await api.createListing(
@@ -84,7 +84,7 @@ export const CreateListingScreen: React.FC<Props> = ({ devUserId, isOffline, onC
           course_id: selectedCourseId,
           image_url: imageUrl,
         },
-        devUserId
+        authToken
       );
 
       const flaggedNote =

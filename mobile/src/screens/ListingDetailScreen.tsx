@@ -22,7 +22,8 @@ import { ChatRoom, ListingDetail, MeetupZone, PaymentMode, Transaction } from '.
 
 interface Props {
   listingId: string;
-  devUserId: string;
+  authToken: string;
+  currentUserId: string;
   isOffline: boolean;
   onBack: () => void;
   onOpenChat: (room: ChatRoom, listingTitle: string) => void;
@@ -30,7 +31,8 @@ interface Props {
 
 export const ListingDetailScreen: React.FC<Props> = ({
   listingId,
-  devUserId,
+  authToken,
+  currentUserId,
   isOffline,
   onBack,
   onOpenChat,
@@ -48,8 +50,8 @@ export const ListingDetailScreen: React.FC<Props> = ({
     setLoading(true);
     try {
       const [detailRes, txRes] = await Promise.all([
-        api.getListingDetail(listingId, devUserId),
-        api.getTransactions(devUserId),
+        api.getListingDetail(listingId, authToken),
+        api.getTransactions(authToken),
       ]);
       setListing(detailRes.listing);
       const foundTx = txRes.transactions.find(
@@ -61,7 +63,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
     } finally {
       setLoading(false);
     }
-  }, [listingId, devUserId]);
+  }, [listingId, authToken]);
 
   useEffect(() => {
     loadData();
@@ -71,7 +73,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
     if (!listing || isOffline) return;
     setBusy(true);
     try {
-      const res = await api.createOrGetChatRoom(listing.listing_id, devUserId);
+      const res = await api.createOrGetChatRoom(listing.listing_id, authToken);
       onOpenChat(res.room, listing.title);
     } catch (err: unknown) {
       Alert.alert('Chat Error', err instanceof Error ? err.message : 'Unable to open chat.');
@@ -90,7 +92,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
           meetup_zone: meetupZone,
           payment_mode: paymentMode,
         },
-        devUserId
+        authToken
       );
       setActiveTx(res.transaction);
       await loadData();
@@ -109,7 +111,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
     if (!activeTx || isOffline) return;
     setBusy(true);
     try {
-      const res = await api.confirmTransaction(activeTx.transaction_id, devUserId);
+      const res = await api.confirmTransaction(activeTx.transaction_id, authToken);
       setActiveTx(res.transaction);
       await loadData();
       if (res.transaction.status === 'completed') {
@@ -131,7 +133,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
       await api.rateTransaction(
         activeTx.transaction_id,
         { score: ratingScore, comment: ratingComment.trim() || undefined },
-        devUserId
+        authToken
       );
       Alert.alert('Rating Submitted', 'Peer credibility score has been recalculated.');
       setRatingComment('');
@@ -161,7 +163,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
     );
   }
 
-  const isSeller = listing.seller_id === devUserId;
+  const isSeller = listing.seller_id === currentUserId;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -340,7 +342,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
 
         {!activeTx && isSeller ? (
           <Text style={styles.muted}>
-            Switch to the Buyer dev account in the top pill to test reserving and confirming this listing.
+            This is your own listing. Buyers can reserve it and schedule an NDMU campus meetup.
           </Text>
         ) : null}
       </View>
