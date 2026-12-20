@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -24,6 +24,14 @@ interface Props {
   onSignOut: () => void;
 }
 
+interface BlockedUserItem {
+  user_id: string;
+  full_name: string;
+  email: string;
+  college_code: string | null;
+  created_at: string;
+}
+
 const THEME_OPTIONS: { key: ThemeMode; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'system', label: 'Auto', icon: 'phone-portrait-outline' },
   { key: 'light', label: 'Light', icon: 'sunny-outline' },
@@ -38,11 +46,42 @@ export const SettingsScreen: React.FC<Props> = ({
   onSignOut,
 }) => {
   const { colors, mode, setMode } = useTheme();
+  const [pwOpen, setPwOpen] = useState(false);
+  const [blocksOpen, setBlocksOpen] = useState(false);
+  const [blockedUsers, setBlockedUsers] = useState<BlockedUserItem[]>([]);
+  const [loadingBlocks, setLoadingBlocks] = useState(false);
+
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
+
+  const loadBlockedUsers = useCallback(async () => {
+    setLoadingBlocks(true);
+    try {
+      const res = await api.getBlockedUsers(authToken);
+      setBlockedUsers(res.blocked_users);
+    } catch {
+      // Non-fatal
+    } finally {
+      setLoadingBlocks(false);
+    }
+  }, [authToken]);
+
+  useEffect(() => {
+    loadBlockedUsers();
+  }, [loadBlockedUsers]);
+
+  const handleUnblock = async (user: BlockedUserItem) => {
+    try {
+      await api.unblockUser(user.user_id, authToken);
+      setBlockedUsers((prev) => prev.filter((u) => u.user_id !== user.user_id));
+      onNotify(`Unblocked ${user.full_name}.`, 'success');
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : 'Could not unblock user.', 'error');
+    }
+  };
 
   const handleChangePassword = async () => {
     setPwError(null);
@@ -65,6 +104,7 @@ export const SettingsScreen: React.FC<Props> = ({
       setCurrentPw('');
       setNewPw('');
       setConfirmPw('');
+      setPwOpen(false);
     } catch (err: unknown) {
       setPwError(err instanceof Error ? err.message : 'Could not update password.');
     } finally {
@@ -85,7 +125,7 @@ export const SettingsScreen: React.FC<Props> = ({
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {/* Account Management */}
+        {/* Account Info */}
         <View
           style={[
             styles.card,
@@ -168,93 +208,181 @@ export const SettingsScreen: React.FC<Props> = ({
           </View>
         </View>
 
-        {/* Password Management */}
+        {/* Password Management (Collapsible Dropdown) */}
         <View
           style={[
             styles.card,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <Text style={[styles.sectionTitle, { color: colors.primary }]}>
-            {currentUser.has_password ? 'Change Password' : 'Set Account Password'}
-          </Text>
-          <Text style={[styles.subText, { color: colors.textSecondary }]}>
-            {currentUser.has_password
-              ? 'Update your password for quick @ndmu.edu.ph sign-in.'
-              : 'Set a password so you can sign in anytime even if email OTP is unavailable.'}
-          </Text>
+          <Pressable
+            onPress={() => setPwOpen((prev) => !prev)}
+            style={styles.dropdownHeader}
+          >
+            <View style={styles.dropdownLeft}>
+              <Ionicons name="lock-closed-outline" size={18} color={colors.primary} />
+              <Text style={[styles.dropdownTitle, { color: colors.textPrimary }]}>
+                {currentUser.has_password ? 'Change Password' : 'Set Account Password'}
+              </Text>
+            </View>
+            <Ionicons
+              name={pwOpen ? 'chevron-up' : 'chevron-down'}
+              size={18}
+              color={colors.textSecondary}
+            />
+          </Pressable>
 
-          {pwError ? (
-            <View
-              style={[
-                styles.errBox,
-                { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
-              ]}
-            >
-              <Text style={[styles.errText, { color: colors.dangerText }]}>{pwError}</Text>
+          {pwOpen ? (
+            <View style={styles.dropdownBody}>
+              <Text style={[styles.subText, { color: colors.textSecondary }]}>
+                {currentUser.has_password
+                  ? 'Update your password for quick @ndmu.edu.ph sign-in.'
+                  : 'Set a password so you can sign in anytime even if email OTP is unavailable.'}
+              </Text>
+
+              {pwError ? (
+                <View
+                  style={[
+                    styles.errBox,
+                    { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                  ]}
+                >
+                  <Text style={[styles.errText, { color: colors.dangerText }]}>{pwError}</Text>
+                </View>
+              ) : null}
+
+              {currentUser.has_password ? (
+                <TextInput
+                  value={currentPw}
+                  onChangeText={setCurrentPw}
+                  placeholder="Current password"
+                  placeholderTextColor={colors.textMuted}
+                  secureTextEntry
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.background,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                    },
+                  ]}
+                />
+              ) : null}
+              <TextInput
+                value={newPw}
+                onChangeText={setNewPw}
+                placeholder="New password (min. 8 characters)"
+                placeholderTextColor={colors.textMuted}
+                secureTextEntry
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                    color: colors.textPrimary,
+                  },
+                ]}
+              />
+              <TextInput
+                value={confirmPw}
+                onChangeText={setConfirmPw}
+                placeholder="Confirm new password"
+                placeholderTextColor={colors.textMuted}
+                secureTextEntry
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                    color: colors.textPrimary,
+                  },
+                ]}
+              />
+              <Pressable
+                onPress={handleChangePassword}
+                disabled={pwBusy}
+                style={[
+                  styles.primaryBtn,
+                  { backgroundColor: colors.primary },
+                  pwBusy && { opacity: 0.6 },
+                ]}
+              >
+                {pwBusy ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>
+                    {currentUser.has_password ? 'Update Password' : 'Save Password'}
+                  </Text>
+                )}
+              </Pressable>
             </View>
           ) : null}
+        </View>
 
-          {currentUser.has_password ? (
-            <TextInput
-              value={currentPw}
-              onChangeText={setCurrentPw}
-              placeholder="Current password"
-              placeholderTextColor={colors.textMuted}
-              secureTextEntry
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.background,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                },
-              ]}
-            />
-          ) : null}
-          <TextInput
-            value={newPw}
-            onChangeText={setNewPw}
-            placeholder="New password (min. 8 characters)"
-            placeholderTextColor={colors.textMuted}
-            secureTextEntry
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.background,
-                borderColor: colors.border,
-                color: colors.textPrimary,
-              },
-            ]}
-          />
-          <TextInput
-            value={confirmPw}
-            onChangeText={setConfirmPw}
-            placeholder="Confirm new password"
-            placeholderTextColor={colors.textMuted}
-            secureTextEntry
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.background,
-                borderColor: colors.border,
-                color: colors.textPrimary,
-              },
-            ]}
-          />
+        {/* Blocked Users (Collapsible Dropdown) */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <Pressable
-            onPress={handleChangePassword}
-            disabled={pwBusy}
-            style={[styles.primaryBtn, { backgroundColor: colors.primary }, pwBusy && { opacity: 0.6 }]}
+            onPress={() => {
+              const next = !blocksOpen;
+              setBlocksOpen(next);
+              if (next) loadBlockedUsers();
+            }}
+            style={styles.dropdownHeader}
           >
-            {pwBusy ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.primaryBtnText}>
-                {currentUser.has_password ? 'Update Password' : 'Save Password'}
+            <View style={styles.dropdownLeft}>
+              <Ionicons name="ban-outline" size={18} color={colors.dangerText} />
+              <Text style={[styles.dropdownTitle, { color: colors.textPrimary }]}>
+                Blocked Users ({blockedUsers.length})
               </Text>
-            )}
+            </View>
+            <Ionicons
+              name={blocksOpen ? 'chevron-up' : 'chevron-down'}
+              size={18}
+              color={colors.textSecondary}
+            />
           </Pressable>
+
+          {blocksOpen ? (
+            <View style={styles.dropdownBody}>
+              {loadingBlocks ? (
+                <ActivityIndicator color={colors.primary} style={{ marginVertical: 10 }} />
+              ) : blockedUsers.length === 0 ? (
+                <Text style={[styles.subText, { color: colors.textMuted, marginBottom: 0 }]}>
+                  You haven't blocked any users.
+                </Text>
+              ) : (
+                blockedUsers.map((u) => (
+                  <View
+                    key={u.user_id}
+                    style={[styles.blockedRow, { borderTopColor: colors.border }]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.blockedName, { color: colors.textPrimary }]}>
+                        {u.full_name}
+                      </Text>
+                      <Text style={[styles.blockedEmail, { color: colors.textSecondary }]}>
+                        {u.email}
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() => handleUnblock(u)}
+                      style={[
+                        styles.unblockBtn,
+                        { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+                      ]}
+                    >
+                      <Text style={[styles.unblockText, { color: colors.primary }]}>Unblock</Text>
+                    </Pressable>
+                  </View>
+                ))
+              )}
+            </View>
+          ) : null}
         </View>
 
         {/* Sign Out (Exclusive to Settings) */}
@@ -292,7 +420,7 @@ const styles = StyleSheet.create({
     marginBottom: NDMU_SPACING.md,
   },
   sectionTitle: { fontSize: 15, fontWeight: '800', marginBottom: 6 },
-  subText: { fontSize: 12, marginBottom: 12, lineHeight: 17 },
+  subText: { fontSize: 12, marginBottom: 10, lineHeight: 17 },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -313,6 +441,23 @@ const styles = StyleSheet.create({
     borderRadius: NDMU_RADIUS.sm,
   },
   themePillText: { fontSize: 12, fontWeight: '700' },
+  dropdownHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  dropdownLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  dropdownTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  dropdownBody: {
+    marginTop: 12,
+  },
   input: {
     borderWidth: 1,
     borderRadius: NDMU_RADIUS.sm,
@@ -330,6 +475,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   primaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  blockedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+  },
+  blockedName: { fontSize: 13, fontWeight: '700' },
+  blockedEmail: { fontSize: 11, marginTop: 2 },
+  unblockBtn: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: NDMU_RADIUS.pill,
+  },
+  unblockText: { fontSize: 11, fontWeight: '700' },
   signOutBtn: {
     flexDirection: 'row',
     alignItems: 'center',

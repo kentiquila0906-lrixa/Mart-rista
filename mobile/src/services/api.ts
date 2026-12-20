@@ -207,6 +207,17 @@ export const api = {
       token
     ),
 
+  getBlockedUsers: (token: string) =>
+    request<{
+      blocked_users: {
+        user_id: string;
+        full_name: string;
+        email: string;
+        college_code: string | null;
+        created_at: string;
+      }[];
+    }>('/api/chat/blocks', {}, token),
+
   blockUser: (peerId: string, token: string) =>
     request<{ blocked: boolean }>(`/api/chat/blocks/${peerId}`, { method: 'POST' }, token),
 

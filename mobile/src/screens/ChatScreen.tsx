@@ -321,6 +321,101 @@ export const ChatScreen: React.FC<Props> = ({
 
   const isBlocked = isBlockedByMe || isBlockedByPeer;
 
+  if (menuOpen) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <View
+          style={[
+            styles.chatHeader,
+            { backgroundColor: colors.surface, borderBottomColor: colors.border },
+          ]}
+        >
+          <BackButton onPress={() => setMenuOpen(false)} />
+          <Text style={[styles.headerTitle, { color: colors.textPrimary, fontSize: 16 }]}>
+            Chat Settings
+          </Text>
+        </View>
+
+        <View style={styles.settingsContent}>
+          <View
+            style={[
+              styles.settingsProfileCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            {room.listing_image_url ? (
+              <Image
+                source={{ uri: room.listing_image_url }}
+                style={[styles.introAvatar, { borderColor: colors.border }]}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={[styles.introAvatarFallback, { backgroundColor: colors.primarySoft }]}>
+                <Ionicons name="bag-handle-outline" size={28} color={colors.primary} />
+              </View>
+            )}
+            <Text style={[styles.introTitle, { color: colors.textPrimary }]}>{peerName}</Text>
+            <Text style={[styles.headerSub, { color: colors.primary, marginTop: 2 }]}>
+              {listingTitle}
+              {typeof room.listing_price === 'number'
+                ? ` • PHP ${Number(room.listing_price).toFixed(2)}`
+                : ''}
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.settingsGroup,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.settingsGroupTitle, { color: colors.textSecondary }]}>
+              Privacy & Conversation Controls
+            </Text>
+
+            <Pressable
+              onPress={handleToggleBlock}
+              style={[styles.settingsRow, { borderTopColor: colors.border }]}
+            >
+              <View style={[styles.settingsIconBox, { backgroundColor: colors.warningBg }]}>
+                <Ionicons name="ban-outline" size={18} color={colors.warningText} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.settingsRowTitle, { color: colors.textPrimary }]}>
+                  {isBlockedByMe ? `Unblock ${peerName}` : `Block ${peerName}`}
+                </Text>
+                <Text style={[styles.settingsRowSub, { color: colors.textSecondary }]}>
+                  {isBlockedByMe
+                    ? 'Allow this student to message you again.'
+                    : 'Prevent this student from sending you messages.'}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+            </Pressable>
+
+            <Pressable
+              onPress={handleDeleteConvo}
+              style={[styles.settingsRow, { borderTopColor: colors.border }]}
+            >
+              <View style={[styles.settingsIconBox, { backgroundColor: colors.dangerBg }]}>
+                <Ionicons name="trash-outline" size={18} color={colors.dangerText} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.settingsRowTitle, { color: colors.dangerText }]}>
+                  Delete Conversation
+                </Text>
+                <Text style={[styles.settingsRowSub, { color: colors.textSecondary }]}>
+                  Removes this chat thread from your inbox.
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: colors.background }]}
@@ -354,42 +449,10 @@ export const ChatScreen: React.FC<Props> = ({
             </Text>
           ) : null}
         </View>
-        <Pressable onPress={() => setMenuOpen((o) => !o)} hitSlop={8} style={styles.menuBtn}>
+        <Pressable onPress={() => setMenuOpen(true)} hitSlop={8} style={styles.menuBtn}>
           <Ionicons name="ellipsis-vertical" size={18} color={colors.textPrimary} />
         </Pressable>
       </View>
-
-      {menuOpen ? (
-        <View
-          style={[
-            styles.menuBar,
-            { backgroundColor: colors.surface, borderBottomColor: colors.border },
-          ]}
-        >
-          <Pressable
-            onPress={handleToggleBlock}
-            style={[
-              styles.menuAction,
-              { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
-            ]}
-          >
-            <Ionicons name="ban-outline" size={14} color={colors.warningText} />
-            <Text style={[styles.menuActionText, { color: colors.warningText }]}>
-              {isBlockedByMe ? 'Unblock User' : 'Block User'}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={handleDeleteConvo}
-            style={[
-              styles.menuAction,
-              { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
-            ]}
-          >
-            <Ionicons name="trash-outline" size={14} color={colors.dangerText} />
-            <Text style={[styles.menuActionText, { color: colors.dangerText }]}>Delete Convo</Text>
-          </Pressable>
-        </View>
-      ) : null}
 
       {warningText ? <SafetyWarningBanner message={warningText} /> : null}
 
@@ -505,24 +568,44 @@ const styles = StyleSheet.create({
   headerTitle: { fontWeight: '800', fontSize: 13 },
   headerSub: { fontSize: 11, fontWeight: '600' },
   menuBtn: { padding: 6 },
-  menuBar: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: NDMU_SPACING.md,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
+  settingsContent: { padding: NDMU_SPACING.md },
+  settingsProfileCard: {
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: NDMU_RADIUS.md,
+    padding: NDMU_SPACING.lg,
+    marginBottom: NDMU_SPACING.md,
   },
-  menuAction: {
-    flex: 1,
+  settingsGroup: {
+    borderWidth: 1,
+    borderRadius: NDMU_RADIUS.md,
+    overflow: 'hidden',
+  },
+  settingsGroupTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    paddingHorizontal: NDMU_SPACING.md,
+    paddingVertical: 10,
+  },
+  settingsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    borderRadius: NDMU_RADIUS.sm,
-    borderWidth: 1,
+    gap: 12,
+    paddingHorizontal: NDMU_SPACING.md,
+    paddingVertical: 14,
+    borderTopWidth: 1,
   },
-  menuActionText: { fontSize: 12, fontWeight: '700' },
+  settingsIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingsRowTitle: { fontSize: 14, fontWeight: '700' },
+  settingsRowSub: { fontSize: 11, marginTop: 2 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   // Bottom-oriented conversation layout (newest messages sit right above the composer)
   listContent: {

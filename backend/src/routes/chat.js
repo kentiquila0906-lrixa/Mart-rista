@@ -309,7 +309,28 @@ router.patch('/messages/:messageId/unsend', async (req, res, next) => {
   }
 });
 
-// Block / Unblock a user
+// List / Block / Unblock users
+router.get('/blocks', async (req, res, next) => {
+  try {
+    const result = await query(
+      `SELECT ub.blocked_id AS user_id,
+              u.full_name,
+              u.email,
+              col.college_code,
+              ub.created_at
+       FROM user_blocks ub
+       JOIN users u ON ub.blocked_id = u.user_id
+       LEFT JOIN colleges col ON u.college_id = col.college_id
+       WHERE ub.blocker_id = $1
+       ORDER BY ub.created_at DESC`,
+      [req.user.user_id]
+    );
+    return res.json({ blocked_users: result.rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.post('/blocks/:peerId', async (req, res, next) => {
   try {
     const peerCheck = z.string().uuid().safeParse(req.params.peerId);
