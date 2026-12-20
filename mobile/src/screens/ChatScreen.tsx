@@ -10,12 +10,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Socket } from 'socket.io-client';
 import { BackButton } from '../components/BackButton';
 import { SafetyWarningBanner } from '../components/SafetyWarningBanner';
+import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
 import { createChatSocket } from '../services/socket';
-import { NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
+import { NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
+import { useTheme } from '../theme/ThemeContext';
 import { ChatMessage, ChatRoom, SafetyWarningEvent } from '../types';
 
 interface Props {
@@ -24,6 +27,7 @@ interface Props {
   authToken: string;
   currentUserId: string;
   onBack: () => void;
+  onNotify: (message: string, tone?: ToastTone) => void;
 }
 
 export const ChatScreen: React.FC<Props> = ({
@@ -32,25 +36,38 @@ export const ChatScreen: React.FC<Props> = ({
   authToken,
   currentUserId,
   onBack,
+  onNotify,
 }) => {
+  const { colors } = useTheme();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [input, setInput] = useState('');
   const [warningText, setWarningText] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
+  const [isBlockedByMe, setIsBlockedByMe] = useState(Boolean(room.is_blocked_by_me));
+  const [isBlockedByPeer, setIsBlockedByPeer] = useState(Boolean(room.is_blocked_by_peer));
   const socketRef = useRef<Socket | null>(null);
+
+  const amBuyer = room.buyer_id === currentUserId;
+  const peerId = room.peer_id || (amBuyer ? room.seller_id : room.buyer_id);
+  const peerName = room.peer_name || (amBuyer ? room.seller_name : room.buyer_name) || 'NDMU Student';
 
   useEffect(() => {
     let mounted = true;
     api
-      .getRoomMessages(room.room_id, authToken, 20, 0)
+      .getRoomMessages(room.room_id, authToken, 30, 0)
       .then((res) => {
         if (!mounted) return;
         setMessages(res.messages);
+        setIsBlockedByMe(res.is_blocked_by_me);
+        setIsBlockedByPeer(res.is_blocked_by_peer);
         if (res.messages.some((m) => m.safety_flagged)) {
           setWarningText(
             'Safety Advisory: A message in this thread was flagged for off-platform contact details. Keep negotiations inside Mart-rista and meet on campus.'
           );
         }
+        api.markRoomRead(room.room_id, authToken).catch(() => {});
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -60,14 +77,45 @@ export const ChatScreen: React.FC<Props> = ({
     socketRef.current = socket;
 
     socket.on('connect', () => {
-      socket.emit('join_room', { room_id: room.room_id });
+      socket.emit('join_room', { room_id: room.room_id }, () => {
+        socket.emit('mark_read', { room_id: room.room_id });
+      });
     });
 
     socket.on('new_message', (msg: ChatMessage) => {
-      if (msg.room_id === room.room_id) {
-        setMessages((prev) => [...prev, msg]);
+      if (msg.room_id !== room.room_id) return;
+      setMessages((prev) => {
+        // Avoid duplicates when optimistic message is already replaced via ack
+        if (prev.some((m) => m.message_id === msg.message_id)) return prev;
+        return [...prev, msg];
+      });
+      if (msg.sender_id !== currentUserId) {
+        socket.emit('mark_read', { room_id: room.room_id });
       }
     });
+
+    socket.on('messages_read', (evt: { room_id: string; reader_id: string; read_at: string }) => {
+      if (evt.room_id !== room.room_id || evt.reader_id === currentUserId) return;
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.sender_id === currentUserId && !m.read_at ? { ...m, read_at: evt.read_at } : m
+        )
+      );
+    });
+
+    socket.on(
+      'message_unsent',
+      (evt: { room_id: string; message_id: string; content: string; unsent_at: string }) => {
+        if (evt.room_id !== room.room_id) return;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.message_id === evt.message_id
+              ? { ...m, content: evt.content, unsent_at: evt.unsent_at }
+              : m
+          )
+        );
+      }
+    );
 
     socket.on('safety_warning', (event: SafetyWarningEvent) => {
       if (event.room_id === room.room_id) {
@@ -79,56 +127,260 @@ export const ChatScreen: React.FC<Props> = ({
       mounted = false;
       socket.disconnect();
     };
-  }, [room.room_id, authToken]);
+  }, [room.room_id, authToken, currentUserId]);
 
-  const handleSend = () => {
-    const trimmed = input.trim();
-    if (!trimmed || !socketRef.current) return;
-    socketRef.current.emit('send_message', {
-      room_id: room.room_id,
-      content: trimmed,
-    });
-    setInput('');
+  const sendContent = (textToSend: string, retryTempId?: string) => {
+    const trimmed = textToSend.trim();
+    if (!trimmed) return;
+
+    const tempId = retryTempId || `temp-${Date.now()}`;
+    if (retryTempId) {
+      setMessages((prev) =>
+        prev.map((m) => (m.message_id === retryTempId ? { ...m, local_status: 'sending' } : m))
+      );
+    } else {
+      const optimistic: ChatMessage = {
+        message_id: tempId,
+        room_id: room.room_id,
+        sender_id: currentUserId,
+        sender_name: 'You',
+        content: trimmed,
+        safety_flagged: false,
+        created_at: new Date().toISOString(),
+        local_status: 'sending',
+      };
+      setMessages((prev) => [...prev, optimistic]);
+      setInput('');
+    }
+
+    if (!socketRef.current || !socketRef.current.connected) {
+      setMessages((prev) =>
+        prev.map((m) => (m.message_id === tempId ? { ...m, local_status: 'not_sent' } : m))
+      );
+      onNotify('Not sent — check your network connection.', 'error');
+      return;
+    }
+
+    socketRef.current.emit(
+      'send_message',
+      { room_id: room.room_id, content: trimmed },
+      (ack?: { ok: boolean; message?: ChatMessage; error?: string }) => {
+        if (ack?.ok && ack.message) {
+          setMessages((prev) => {
+            const withoutTemp = prev.filter((m) => m.message_id !== tempId);
+            if (withoutTemp.some((m) => m.message_id === ack.message!.message_id)) {
+              return withoutTemp;
+            }
+            return [...withoutTemp, ack.message!];
+          });
+        } else {
+          setMessages((prev) =>
+            prev.map((m) => (m.message_id === tempId ? { ...m, local_status: 'not_sent' } : m))
+          );
+          onNotify(ack?.error || 'Message could not be sent.', 'error');
+        }
+      }
+    );
+  };
+
+  const handleUnsend = async (msg: ChatMessage) => {
+    setSelectedMsgId(null);
+    try {
+      if (socketRef.current?.connected) {
+        socketRef.current.emit('unsend_message', {
+          room_id: room.room_id,
+          message_id: msg.message_id,
+        });
+      } else {
+        await api.unsendMessage(msg.message_id, authToken);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.message_id === msg.message_id
+              ? { ...m, content: 'Message unsent', unsent_at: new Date().toISOString() }
+              : m
+          )
+        );
+      }
+      onNotify('Message unsent.', 'info');
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : 'Could not unsend message.', 'error');
+    }
+  };
+
+  const handleDeleteConvo = async () => {
+    setMenuOpen(false);
+    try {
+      await api.deleteChatRoom(room.room_id, authToken);
+      onNotify('Conversation deleted.', 'success');
+      onBack();
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : 'Could not delete conversation.', 'error');
+    }
+  };
+
+  const handleToggleBlock = async () => {
+    setMenuOpen(false);
+    try {
+      if (isBlockedByMe) {
+        await api.unblockUser(peerId, authToken);
+        setIsBlockedByMe(false);
+        onNotify(`Unblocked ${peerName}.`, 'success');
+      } else {
+        await api.blockUser(peerId, authToken);
+        setIsBlockedByMe(true);
+        onNotify(`Blocked ${peerName}. They can no longer message you.`, 'info');
+      }
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : 'Could not update block status.', 'error');
+    }
+  };
+
+  const getStatusLabel = (item: ChatMessage): { label: string; isError?: boolean } => {
+    if (item.local_status === 'sending') return { label: 'Sending...' };
+    if (item.local_status === 'not_sent') return { label: 'Not sent • Tap to retry', isError: true };
+    if (item.unsent_at) return { label: 'Unsent' };
+    if (item.read_at) return { label: 'Seen' };
+    return { label: 'Delivered' };
   };
 
   const renderMessage = useCallback(
     ({ item }: { item: ChatMessage }) => {
       const isMine = item.sender_id === currentUserId;
+      const isUnsent = Boolean(item.unsent_at);
+      const status = isMine ? getStatusLabel(item) : null;
+      const isSelected = selectedMsgId === item.message_id;
+
       return (
         <View style={[styles.bubbleWrap, isMine ? styles.alignRight : styles.alignLeft]}>
-          <View style={[styles.bubble, isMine ? styles.myBubble : styles.peerBubble]}>
-            <Text style={[styles.senderLabel, isMine && styles.mySenderLabel]}>{item.sender_name}</Text>
-            <Text style={[styles.msgText, isMine && styles.myMsgText]}>{item.content}</Text>
-            {item.safety_flagged ? (
-              <Text style={styles.flaggedTag}>Flagged: Off-platform contact detected</Text>
+          <View style={{ maxWidth: '82%' }}>
+            <Pressable
+              onPress={() => {
+                if (item.local_status === 'not_sent') {
+                  sendContent(item.content, item.message_id);
+                  return;
+                }
+                if (isMine && !isUnsent && !item.local_status) {
+                  setSelectedMsgId(isSelected ? null : item.message_id);
+                }
+              }}
+              style={[
+                styles.bubble,
+                isMine
+                  ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                  : { backgroundColor: colors.surface, borderColor: colors.border },
+                isUnsent && { opacity: 0.65 },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.msgText,
+                  { color: isMine ? '#FFFFFF' : colors.textPrimary },
+                  isUnsent && { fontStyle: 'italic' },
+                ]}
+              >
+                {isUnsent ? 'Message unsent' : item.content}
+              </Text>
+              {item.safety_flagged && !isUnsent ? (
+                <Text style={[styles.flaggedTag, { color: colors.warningBorder }]}>
+                  Flagged: Off-platform contact
+                </Text>
+              ) : null}
+            </Pressable>
+
+            {isSelected ? (
+              <Pressable
+                onPress={() => handleUnsend(item)}
+                style={[
+                  styles.unsendPill,
+                  { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                ]}
+              >
+                <Ionicons name="arrow-undo-outline" size={12} color={colors.dangerText} />
+                <Text style={[styles.unsendText, { color: colors.dangerText }]}>Unsend</Text>
+              </Pressable>
+            ) : null}
+
+            {status ? (
+              <Text
+                style={[
+                  styles.statusLine,
+                  { color: status.isError ? colors.dangerText : colors.textMuted },
+                ]}
+              >
+                {status.label}
+              </Text>
             ) : null}
           </View>
         </View>
       );
     },
-    [currentUserId]
+    [currentUserId, colors, selectedMsgId]
   );
+
+  const isBlocked = isBlockedByMe || isBlockedByPeer;
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.chatHeader}>
+      <View
+        style={[
+          styles.chatHeader,
+          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+        ]}
+      >
         <BackButton onPress={onBack} />
         <View style={styles.headerMeta}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {listingTitle}
+          <Text style={[styles.headerTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+            {peerName}
           </Text>
-          <Text style={styles.headerSub}>Listing-Bound Campus Chat</Text>
+          <Text style={[styles.headerSub, { color: colors.primary }]} numberOfLines={1}>
+            For: {listingTitle}
+          </Text>
         </View>
+        <Pressable onPress={() => setMenuOpen((o) => !o)} hitSlop={8} style={styles.menuBtn}>
+          <Ionicons name="ellipsis-vertical" size={18} color={colors.textPrimary} />
+        </Pressable>
       </View>
+
+      {menuOpen ? (
+        <View
+          style={[
+            styles.menuBar,
+            { backgroundColor: colors.surface, borderBottomColor: colors.border },
+          ]}
+        >
+          <Pressable
+            onPress={handleToggleBlock}
+            style={[
+              styles.menuAction,
+              { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
+            ]}
+          >
+            <Ionicons name="ban-outline" size={14} color={colors.warningText} />
+            <Text style={[styles.menuActionText, { color: colors.warningText }]}>
+              {isBlockedByMe ? 'Unblock User' : 'Block User'}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={handleDeleteConvo}
+            style={[
+              styles.menuAction,
+              { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+            ]}
+          >
+            <Ionicons name="trash-outline" size={14} color={colors.dangerText} />
+            <Text style={[styles.menuActionText, { color: colors.dangerText }]}>Delete Convo</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {warningText ? <SafetyWarningBanner message={warningText} /> : null}
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator color={NDMU_COLORS.primary} />
+          <ActivityIndicator color={colors.primary} />
         </View>
       ) : (
         <FlatList
@@ -140,100 +392,144 @@ export const ChatScreen: React.FC<Props> = ({
           removeClippedSubviews={true}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
-            <Text style={styles.emptyText}>
-              Start negotiating your NDMU campus meetup here. Avoid sharing phone numbers or external links.
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              Tap any of your sent messages to unsend. Keep negotiations inside NDMU campus zones.
             </Text>
           }
         />
       )}
 
-      <View style={styles.composer}>
-        <TextInput
-          value={input}
-          onChangeText={setInput}
-          placeholder="Type a message..."
-          placeholderTextColor={NDMU_COLORS.textMuted}
-          style={styles.input}
-        />
-        <Pressable onPress={handleSend} style={styles.sendBtn}>
-          <Text style={styles.sendText}>Send</Text>
-        </Pressable>
-      </View>
+      {isBlocked ? (
+        <View
+          style={[
+            styles.blockedBar,
+            { backgroundColor: colors.dangerBg, borderTopColor: colors.dangerBorder },
+          ]}
+        >
+          <Text style={[styles.blockedText, { color: colors.dangerText }]}>
+            {isBlockedByMe
+              ? `You blocked ${peerName}. Unblock from the menu (⋮) to message again.`
+              : 'You cannot send messages in this conversation.'}
+          </Text>
+        </View>
+      ) : (
+        <View
+          style={[
+            styles.composer,
+            { backgroundColor: colors.surface, borderTopColor: colors.border },
+          ]}
+        >
+          <TextInput
+            value={input}
+            onChangeText={setInput}
+            placeholder="Message..."
+            placeholderTextColor={colors.textMuted}
+            style={[
+              styles.input,
+              {
+                backgroundColor: colors.background,
+                borderColor: colors.border,
+                color: colors.textPrimary,
+              },
+            ]}
+          />
+          <Pressable
+            onPress={() => sendContent(input)}
+            style={[styles.sendBtn, { backgroundColor: colors.primary }]}
+          >
+            <Ionicons name="send" size={16} color="#FFFFFF" />
+          </Pressable>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: NDMU_COLORS.background },
+  container: { flex: 1 },
   chatHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     paddingHorizontal: NDMU_SPACING.md,
     paddingVertical: 10,
-    backgroundColor: NDMU_COLORS.surface,
     borderBottomWidth: 1,
-    borderBottomColor: NDMU_COLORS.border,
   },
-  backLink: { color: NDMU_COLORS.primary, fontWeight: '700', fontSize: 13 },
   headerMeta: { flex: 1 },
-  headerTitle: { color: NDMU_COLORS.textPrimary, fontWeight: '700', fontSize: 13 },
-  headerSub: { color: NDMU_COLORS.textMuted, fontSize: 10 },
+  headerTitle: { fontWeight: '800', fontSize: 14 },
+  headerSub: { fontSize: 11, fontWeight: '600' },
+  menuBtn: { padding: 6 },
+  menuBar: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: NDMU_SPACING.md,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  menuAction: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: NDMU_RADIUS.sm,
+    borderWidth: 1,
+  },
+  menuActionText: { fontSize: 12, fontWeight: '700' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   listContent: { padding: NDMU_SPACING.md },
-  emptyText: { color: NDMU_COLORS.textMuted, fontSize: 12, textAlign: 'center', marginTop: 24 },
+  emptyText: { fontSize: 12, textAlign: 'center', marginTop: 24 },
   bubbleWrap: { marginBottom: 10, flexDirection: 'row' },
   alignRight: { justifyContent: 'flex-end' },
   alignLeft: { justifyContent: 'flex-start' },
   bubble: {
-    maxWidth: '82%',
-    padding: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     borderRadius: NDMU_RADIUS.md,
     borderWidth: 1,
   },
-  myBubble: {
-    backgroundColor: NDMU_COLORS.primary,
-    borderColor: NDMU_COLORS.primary,
+  msgText: { fontSize: 13, lineHeight: 18 },
+  flaggedTag: { marginTop: 4, fontSize: 10, fontWeight: '700' },
+  statusLine: { fontSize: 10, marginTop: 3, textAlign: 'right', fontWeight: '600' },
+  unsendPill: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: NDMU_RADIUS.pill,
+    borderWidth: 1,
   },
-  peerBubble: {
-    backgroundColor: NDMU_COLORS.surface,
-    borderColor: NDMU_COLORS.border,
+  unsendText: { fontSize: 11, fontWeight: '700' },
+  blockedBar: {
+    padding: NDMU_SPACING.md,
+    borderTopWidth: 1,
+    alignItems: 'center',
   },
-  senderLabel: { fontSize: 10, fontWeight: '700', color: NDMU_COLORS.textSecondary, marginBottom: 2 },
-  mySenderLabel: { color: NDMU_COLORS.goldBright },
-  msgText: { fontSize: 13, color: NDMU_COLORS.textPrimary, lineHeight: 18 },
-  myMsgText: { color: NDMU_COLORS.white },
-  flaggedTag: {
-    marginTop: 6,
-    fontSize: 10,
-    fontWeight: '700',
-    color: NDMU_COLORS.warningBorder,
-  },
+  blockedText: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
   composer: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     padding: NDMU_SPACING.sm,
-    backgroundColor: NDMU_COLORS.surface,
     borderTopWidth: 1,
-    borderTopColor: NDMU_COLORS.border,
   },
   input: {
     flex: 1,
     height: 40,
-    backgroundColor: NDMU_COLORS.background,
     borderWidth: 1,
-    borderColor: NDMU_COLORS.border,
     borderRadius: NDMU_RADIUS.pill,
     paddingHorizontal: 14,
     fontSize: 13,
-    color: NDMU_COLORS.textPrimary,
   },
   sendBtn: {
-    backgroundColor: NDMU_COLORS.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: NDMU_RADIUS.pill,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  sendText: { color: NDMU_COLORS.white, fontWeight: '700', fontSize: 13 },
 });

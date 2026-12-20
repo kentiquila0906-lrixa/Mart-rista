@@ -11,7 +11,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
-import { NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
+import { NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
+import { ThemeMode, useTheme } from '../theme/ThemeContext';
 import { DevUser, ListingSummary, Transaction } from '../types';
 
 interface Props {
@@ -19,14 +20,23 @@ interface Props {
   currentUser: DevUser;
   onOpenListing: (listingId: string) => void;
   onNotify: (message: string, tone?: ToastTone) => void;
+  onSignOut: () => void;
 }
+
+const THEME_OPTIONS: { key: ThemeMode; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: 'system', label: 'Auto', icon: 'phone-portrait-outline' },
+  { key: 'light', label: 'Light', icon: 'sunny-outline' },
+  { key: 'dark', label: 'Dark', icon: 'moon-outline' },
+];
 
 export const MyActivityScreen: React.FC<Props> = ({
   authToken,
   currentUser,
   onOpenListing,
   onNotify,
+  onSignOut,
 }) => {
+  const { colors, mode, setMode } = useTheme();
   const [subTab, setSubTab] = useState<'listings' | 'meetups' | 'security'>('listings');
   const [myListings, setMyListings] = useState<ListingSummary[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -37,7 +47,6 @@ export const MyActivityScreen: React.FC<Props> = ({
   const [confirmPw, setConfirmPw] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
-  const [pwSuccess, setPwSuccess] = useState<string | null>(null);
 
   const loadActivity = useCallback(async () => {
     setLoading(true);
@@ -62,7 +71,7 @@ export const MyActivityScreen: React.FC<Props> = ({
   const handleDeleteListing = async (item: ListingSummary) => {
     if (confirmDeleteId !== item.listing_id) {
       setConfirmDeleteId(item.listing_id);
-      onNotify(`Tap the red delete button again to remove "${item.title}".`, 'info');
+      onNotify(`Tap delete again to remove "${item.title}".`, 'info');
       return;
     }
     try {
@@ -77,7 +86,6 @@ export const MyActivityScreen: React.FC<Props> = ({
 
   const handleChangePassword = async () => {
     setPwError(null);
-    setPwSuccess(null);
     if (newPw.length < 8) {
       setPwError('New password must be at least 8 characters.');
       return;
@@ -90,13 +98,10 @@ export const MyActivityScreen: React.FC<Props> = ({
     setPwBusy(true);
     try {
       const res = await api.changePassword(
-        {
-          current_password: currentPw || undefined,
-          new_password: newPw,
-        },
+        { current_password: currentPw || undefined, new_password: newPw },
         authToken
       );
-      setPwSuccess(res.message);
+      onNotify(res.message, 'success');
       setCurrentPw('');
       setNewPw('');
       setConfirmPw('');
@@ -108,83 +113,155 @@ export const MyActivityScreen: React.FC<Props> = ({
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.profileCard}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View
+        style={[
+          styles.profileCard,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
         <View style={styles.profileTop}>
-          <View style={styles.avatar}>
-            <Ionicons name="person" size={22} color={NDMU_COLORS.goldBright} />
+          <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
+            <Ionicons name="person" size={22} color={colors.goldBright} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.name}>{currentUser.full_name}</Text>
-            <Text style={styles.email}>{currentUser.email}</Text>
+            <Text style={[styles.name, { color: colors.textPrimary }]}>{currentUser.full_name}</Text>
+            <Text style={[styles.email, { color: colors.textSecondary }]}>{currentUser.email}</Text>
             {currentUser.program_course || currentUser.year_level ? (
-              <Text style={styles.email}>
+              <Text style={[styles.email, { color: colors.textMuted }]}>
                 {[currentUser.program_course, currentUser.year_level].filter(Boolean).join(' • ')}
               </Text>
             ) : null}
           </View>
-          <View style={styles.credBadge}>
-            <Text style={styles.credText}>★ {Number(currentUser.credibility_score).toFixed(2)}</Text>
+          <View
+            style={[
+              styles.credBadge,
+              { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder },
+            ]}
+          >
+            <Text style={[styles.credText, { color: colors.gold }]}>
+              ★ {Number(currentUser.credibility_score).toFixed(2)}
+            </Text>
           </View>
         </View>
+
         <View style={styles.metaRow}>
-          <View style={styles.verifiedChip}>
-            <Ionicons name="checkmark-circle" size={13} color={NDMU_COLORS.primary} />
-            <Text style={styles.verifiedText}>Verified NDMU Student</Text>
+          <View style={[styles.verifiedChip, { backgroundColor: colors.primarySoft }]}>
+            <Ionicons name="checkmark-circle" size={13} color={colors.primary} />
+            <Text style={[styles.verifiedText, { color: colors.primary }]}>Verified NDMU</Text>
           </View>
           {currentUser.college_code ? (
-            <View style={styles.collegeChip}>
+            <View style={[styles.collegeChip, { backgroundColor: colors.primary }]}>
               <Text style={styles.collegeText}>{currentUser.college_code}</Text>
             </View>
           ) : null}
+          <Pressable
+            onPress={onSignOut}
+            style={[
+              styles.signOutBtn,
+              { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+            ]}
+          >
+            <Ionicons name="log-out-outline" size={13} color={colors.dangerText} />
+            <Text style={[styles.signOutText, { color: colors.dangerText }]}>Sign Out</Text>
+          </Pressable>
+        </View>
+
+        {/* Appearance Selector: Auto (System) / Light / Dark */}
+        <View style={[styles.themeRow, { borderTopColor: colors.border }]}>
+          <Text style={[styles.themeLabel, { color: colors.textSecondary }]}>Appearance</Text>
+          <View style={styles.themePills}>
+            {THEME_OPTIONS.map((opt) => {
+              const active = mode === opt.key;
+              return (
+                <Pressable
+                  key={opt.key}
+                  onPress={() => setMode(opt.key)}
+                  style={[
+                    styles.themePill,
+                    {
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primary : colors.background,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={opt.icon}
+                    size={12}
+                    color={active ? '#FFFFFF' : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.themePillText,
+                      { color: active ? '#FFFFFF' : colors.textSecondary },
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       </View>
 
       <View style={styles.segmentRow}>
-        <Pressable
-          onPress={() => setSubTab('listings')}
-          style={[styles.segmentBtn, subTab === 'listings' && styles.segmentActive]}
-        >
-          <Text style={[styles.segmentText, subTab === 'listings' && styles.segmentTextActive]}>
-            My Listings ({myListings.length})
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setSubTab('meetups')}
-          style={[styles.segmentBtn, subTab === 'meetups' && styles.segmentActive]}
-        >
-          <Text style={[styles.segmentText, subTab === 'meetups' && styles.segmentTextActive]}>
-            Meetups ({transactions.length})
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setSubTab('security')}
-          style={[styles.segmentBtn, subTab === 'security' && styles.segmentActive]}
-        >
-          <Text style={[styles.segmentText, subTab === 'security' && styles.segmentTextActive]}>
-            Password
-          </Text>
-        </Pressable>
+        {(
+          [
+            { key: 'listings', label: `Listings (${myListings.length})` },
+            { key: 'meetups', label: `Meetups (${transactions.length})` },
+            { key: 'security', label: 'Password' },
+          ] as const
+        ).map((tab) => {
+          const active = subTab === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => setSubTab(tab.key)}
+              style={[
+                styles.segmentBtn,
+                {
+                  backgroundColor: active ? colors.primary : colors.surface,
+                  borderColor: active ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.segmentText,
+                  { color: active ? '#FFFFFF' : colors.textSecondary },
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {subTab === 'security' ? (
-        <View style={styles.pwCard}>
-          <Text style={styles.pwHeading}>
+        <View
+          style={[
+            styles.pwCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.pwHeading, { color: colors.primary }]}>
             {currentUser.has_password ? 'Change Password' : 'Set Account Password'}
           </Text>
-          <Text style={styles.pwSub}>
+          <Text style={[styles.pwSub, { color: colors.textSecondary }]}>
             {currentUser.has_password
               ? 'Update your password for quick @ndmu.edu.ph sign-in.'
-              : 'Your account currently uses OTP only. Set a password so you can also sign in anytime even if email OTP is unavailable.'}
+              : 'Set a password so you can sign in anytime even if email OTP is unavailable.'}
           </Text>
           {pwError ? (
-            <View style={styles.pwErrBox}>
-              <Text style={styles.pwErrText}>{pwError}</Text>
-            </View>
-          ) : null}
-          {pwSuccess ? (
-            <View style={styles.pwOkBox}>
-              <Text style={styles.pwOkText}>{pwSuccess}</Text>
+            <View
+              style={[
+                styles.pwErrBox,
+                { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+              ]}
+            >
+              <Text style={[styles.pwErrText, { color: colors.dangerText }]}>{pwError}</Text>
             </View>
           ) : null}
           {currentUser.has_password ? (
@@ -192,34 +269,55 @@ export const MyActivityScreen: React.FC<Props> = ({
               value={currentPw}
               onChangeText={setCurrentPw}
               placeholder="Current password"
-              placeholderTextColor={NDMU_COLORS.textMuted}
+              placeholderTextColor={colors.textMuted}
               secureTextEntry
-              style={styles.pwInput}
+              style={[
+                styles.pwInput,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
+                  color: colors.textPrimary,
+                },
+              ]}
             />
           ) : null}
           <TextInput
             value={newPw}
             onChangeText={setNewPw}
             placeholder="New password (min. 8 characters)"
-            placeholderTextColor={NDMU_COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             secureTextEntry
-            style={styles.pwInput}
+            style={[
+              styles.pwInput,
+              {
+                backgroundColor: colors.background,
+                borderColor: colors.border,
+                color: colors.textPrimary,
+              },
+            ]}
           />
           <TextInput
             value={confirmPw}
             onChangeText={setConfirmPw}
             placeholder="Confirm new password"
-            placeholderTextColor={NDMU_COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             secureTextEntry
-            style={styles.pwInput}
+            style={[
+              styles.pwInput,
+              {
+                backgroundColor: colors.background,
+                borderColor: colors.border,
+                color: colors.textPrimary,
+              },
+            ]}
           />
           <Pressable
             onPress={handleChangePassword}
             disabled={pwBusy}
-            style={[styles.pwBtn, pwBusy && { opacity: 0.6 }]}
+            style={[styles.pwBtn, { backgroundColor: colors.primary }, pwBusy && { opacity: 0.6 }]}
           >
             {pwBusy ? (
-              <ActivityIndicator color={NDMU_COLORS.white} />
+              <ActivityIndicator color="#FFFFFF" />
             ) : (
               <Text style={styles.pwBtnText}>
                 {currentUser.has_password ? 'Update Password' : 'Save Password'}
@@ -229,7 +327,7 @@ export const MyActivityScreen: React.FC<Props> = ({
         </View>
       ) : loading ? (
         <View style={styles.center}>
-          <ActivityIndicator color={NDMU_COLORS.primary} />
+          <ActivityIndicator color={colors.primary} />
         </View>
       ) : subTab === 'listings' ? (
         <FlatList
@@ -240,23 +338,33 @@ export const MyActivityScreen: React.FC<Props> = ({
           removeClippedSubviews={true}
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => (
-            <View style={styles.itemCard}>
+            <View
+              style={[
+                styles.itemCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
               <Pressable style={{ flex: 1 }} onPress={() => onOpenListing(item.listing_id)}>
-                <Text style={styles.itemTitle} numberOfLines={1}>
+                <Text style={[styles.itemTitle, { color: colors.textPrimary }]} numberOfLines={1}>
                   {item.title}
                 </Text>
-                <Text style={styles.itemMeta}>
+                <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
                   PHP {Number(item.price).toFixed(2)} • {item.condition_tag} •{' '}
                   {(item.status || 'available').toUpperCase()}
                 </Text>
               </Pressable>
-              <Pressable onPress={() => handleDeleteListing(item)} style={styles.deleteBtn}>
-                <Ionicons name="trash-outline" size={16} color={NDMU_COLORS.dangerText} />
+              <Pressable
+                onPress={() => handleDeleteListing(item)}
+                style={[styles.deleteBtn, { backgroundColor: colors.dangerBg }]}
+              >
+                <Ionicons name="trash-outline" size={16} color={colors.dangerText} />
               </Pressable>
             </View>
           )}
           ListEmptyComponent={
-            <Text style={styles.emptyText}>You haven't posted any active listings yet.</Text>
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              You haven't posted any active listings yet.
+            </Text>
           }
         />
       ) : (
@@ -268,15 +376,21 @@ export const MyActivityScreen: React.FC<Props> = ({
           removeClippedSubviews={true}
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => (
-            <Pressable style={styles.itemCard} onPress={() => onOpenListing(item.listing_id)}>
+            <Pressable
+              style={[
+                styles.itemCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+              onPress={() => onOpenListing(item.listing_id)}
+            >
               <View style={{ flex: 1 }}>
-                <Text style={styles.itemTitle} numberOfLines={1}>
+                <Text style={[styles.itemTitle, { color: colors.textPrimary }]} numberOfLines={1}>
                   {item.listing_title || 'Campus Meetup'}
                 </Text>
-                <Text style={styles.itemMeta}>
+                <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
                   {item.meetup_zone} • {item.payment_mode}
                 </Text>
-                <Text style={styles.statusText}>
+                <Text style={[styles.statusText, { color: colors.primary }]}>
                   {item.status.toUpperCase()} • Buyer: {item.buyer_confirmed ? 'Confirmed' : 'Pending'} | Seller:{' '}
                   {item.seller_confirmed ? 'Confirmed' : 'Pending'}
                 </Text>
@@ -284,7 +398,9 @@ export const MyActivityScreen: React.FC<Props> = ({
             </Pressable>
           )}
           ListEmptyComponent={
-            <Text style={styles.emptyText}>No scheduled campus meetups yet.</Text>
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              No scheduled campus meetups yet.
+            </Text>
           }
         />
       )}
@@ -293,12 +409,10 @@ export const MyActivityScreen: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: NDMU_COLORS.background },
+  container: { flex: 1 },
   profileCard: {
     margin: NDMU_SPACING.md,
-    backgroundColor: NDMU_COLORS.surface,
     borderWidth: 1,
-    borderColor: NDMU_COLORS.border,
     borderRadius: NDMU_RADIUS.md,
     padding: NDMU_SPACING.md,
   },
@@ -307,39 +421,71 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: NDMU_COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  name: { color: NDMU_COLORS.textPrimary, fontWeight: '800', fontSize: 15 },
-  email: { color: NDMU_COLORS.textSecondary, fontSize: 11 },
+  name: { fontWeight: '800', fontSize: 15 },
+  email: { fontSize: 11 },
   credBadge: {
-    backgroundColor: NDMU_COLORS.goldSoft,
     borderWidth: 1,
-    borderColor: NDMU_COLORS.goldBorder,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: NDMU_RADIUS.pill,
   },
-  credText: { color: '#855D00', fontWeight: '800', fontSize: 12 },
-  metaRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  credText: { fontWeight: '800', fontSize: 12 },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
   verifiedChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: NDMU_COLORS.primarySoft,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: NDMU_RADIUS.pill,
   },
-  verifiedText: { color: NDMU_COLORS.primary, fontSize: 10, fontWeight: '700' },
+  verifiedText: { fontSize: 10, fontWeight: '700' },
   collegeChip: {
-    backgroundColor: NDMU_COLORS.primary,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: NDMU_RADIUS.pill,
   },
-  collegeText: { color: NDMU_COLORS.white, fontSize: 10, fontWeight: '700' },
+  collegeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
+  signOutBtn: {
+    marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: NDMU_RADIUS.pill,
+  },
+  signOutText: { fontSize: 11, fontWeight: '700' },
+  themeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+  },
+  themeLabel: { fontSize: 12, fontWeight: '700' },
+  themePills: { flexDirection: 'row', gap: 6 },
+  themePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: NDMU_RADIUS.pill,
+  },
+  themePillText: { fontSize: 11, fontWeight: '700' },
   segmentRow: {
     flexDirection: 'row',
     gap: 8,
@@ -351,85 +497,48 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: NDMU_RADIUS.sm,
     borderWidth: 1,
-    borderColor: NDMU_COLORS.border,
-    backgroundColor: NDMU_COLORS.surface,
     alignItems: 'center',
   },
-  segmentActive: { backgroundColor: NDMU_COLORS.primary, borderColor: NDMU_COLORS.primary },
-  segmentText: { color: NDMU_COLORS.textSecondary, fontWeight: '700', fontSize: 12 },
-  segmentTextActive: { color: NDMU_COLORS.white },
+  segmentText: { fontWeight: '700', fontSize: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   listContent: { paddingHorizontal: NDMU_SPACING.md, paddingBottom: 24 },
   itemCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: NDMU_COLORS.surface,
     borderWidth: 1,
-    borderColor: NDMU_COLORS.border,
     borderRadius: NDMU_RADIUS.sm,
     padding: NDMU_SPACING.md,
     marginBottom: 8,
   },
-  itemTitle: { color: NDMU_COLORS.textPrimary, fontWeight: '700', fontSize: 13 },
-  itemMeta: { color: NDMU_COLORS.textSecondary, fontSize: 11, marginTop: 2 },
-  statusText: { color: NDMU_COLORS.primary, fontSize: 10, fontWeight: '700', marginTop: 4 },
-  deleteBtn: {
-    padding: 8,
-    borderRadius: NDMU_RADIUS.sm,
-    backgroundColor: NDMU_COLORS.dangerBg,
-  },
-  emptyText: {
-    color: NDMU_COLORS.textMuted,
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: 28,
-  },
+  itemTitle: { fontWeight: '700', fontSize: 13 },
+  itemMeta: { fontSize: 11, marginTop: 2 },
+  statusText: { fontSize: 10, fontWeight: '700', marginTop: 4 },
+  deleteBtn: { padding: 8, borderRadius: NDMU_RADIUS.sm },
+  emptyText: { fontSize: 12, textAlign: 'center', marginTop: 28 },
   pwCard: {
     marginHorizontal: NDMU_SPACING.md,
-    backgroundColor: NDMU_COLORS.surface,
     borderWidth: 1,
-    borderColor: NDMU_COLORS.border,
     borderRadius: NDMU_RADIUS.md,
     padding: NDMU_SPACING.lg,
   },
-  pwHeading: { color: NDMU_COLORS.primary, fontWeight: '800', fontSize: 15 },
-  pwSub: { color: NDMU_COLORS.textSecondary, fontSize: 12, marginTop: 4, marginBottom: 10 },
+  pwHeading: { fontWeight: '800', fontSize: 15 },
+  pwSub: { fontSize: 12, marginTop: 4, marginBottom: 10 },
   pwInput: {
-    backgroundColor: NDMU_COLORS.background,
     borderWidth: 1,
-    borderColor: NDMU_COLORS.border,
     borderRadius: NDMU_RADIUS.sm,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 13,
-    color: NDMU_COLORS.textPrimary,
     marginTop: 8,
   },
   pwBtn: {
     marginTop: 14,
-    backgroundColor: NDMU_COLORS.primary,
     paddingVertical: 12,
     borderRadius: NDMU_RADIUS.sm,
     alignItems: 'center',
   },
-  pwBtnText: { color: NDMU_COLORS.white, fontWeight: '700', fontSize: 13 },
-  pwErrBox: {
-    backgroundColor: NDMU_COLORS.dangerBg,
-    borderWidth: 1,
-    borderColor: NDMU_COLORS.dangerBorder,
-    borderRadius: NDMU_RADIUS.sm,
-    padding: 8,
-    marginBottom: 6,
-  },
-  pwErrText: { color: NDMU_COLORS.dangerText, fontSize: 12, fontWeight: '600' },
-  pwOkBox: {
-    backgroundColor: NDMU_COLORS.primarySoft,
-    borderWidth: 1,
-    borderColor: NDMU_COLORS.primary,
-    borderRadius: NDMU_RADIUS.sm,
-    padding: 8,
-    marginBottom: 6,
-  },
-  pwOkText: { color: NDMU_COLORS.primary, fontSize: 12, fontWeight: '600' },
+  pwBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  pwErrBox: { borderWidth: 1, borderRadius: NDMU_RADIUS.sm, padding: 8, marginBottom: 6 },
+  pwErrText: { fontSize: 12, fontWeight: '600' },
 });

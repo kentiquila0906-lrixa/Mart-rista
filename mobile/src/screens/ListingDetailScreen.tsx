@@ -19,6 +19,7 @@ import {
   NDMU_SPACING,
   PAYMENT_MODES,
 } from '../theme/ndmuTheme';
+import { useTheme } from '../theme/ThemeContext';
 import { ChatRoom, ListingDetail, MeetupZone, PaymentMode, Transaction } from '../types';
 
 interface Props {
@@ -40,6 +41,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
   onOpenChat,
   onNotify,
 }) => {
+  const { colors } = useTheme();
   const [listing, setListing] = useState<ListingDetail | null>(null);
   const [activeTx, setActiveTx] = useState<Transaction | null>(null);
   const [loading, setLoading] = useState(true);
@@ -166,14 +168,21 @@ export const ListingDetailScreen: React.FC<Props> = ({
   const isSeller = listing.seller_id === currentUserId;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={styles.content}
+    >
       <View style={styles.heroWrap}>
         {listing.image_url ? (
           <Image source={{ uri: listing.image_url }} style={styles.heroImage} resizeMode="cover" />
         ) : (
-          <View style={styles.heroPlaceholder}>
-            <Text style={styles.heroCode}>{listing.course_code || listing.college_code || 'NDMU'}</Text>
-            <Text style={styles.heroSub}>Verified Campus Course Material</Text>
+          <View style={[styles.heroPlaceholder, { backgroundColor: colors.primarySoft }]}>
+            <Text style={[styles.heroCode, { color: colors.primary }]}>
+              {listing.course_code || listing.college_code || 'NDMU'}
+            </Text>
+            <Text style={[styles.heroSub, { color: colors.textSecondary }]}>
+              Verified Campus Item
+            </Text>
           </View>
         )}
         <View style={styles.floatingBack}>
@@ -181,7 +190,9 @@ export const ListingDetailScreen: React.FC<Props> = ({
         </View>
       </View>
 
-      <View style={styles.card}>
+      <View
+        style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      >
         <View style={styles.badgeRow}>
           {listing.college_code ? (
             <View style={styles.greenBadge}>
@@ -201,14 +212,22 @@ export const ListingDetailScreen: React.FC<Props> = ({
           </View>
         </View>
 
-        <Text style={styles.title}>{listing.title}</Text>
-        <Text style={styles.price}>PHP {Number(listing.price).toFixed(2)}</Text>
-        <Text style={styles.description}>{listing.description}</Text>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>{listing.title}</Text>
+        <Text style={[styles.price, { color: colors.primary }]}>
+          PHP {Number(listing.price).toFixed(2)}
+        </Text>
+        <Text style={[styles.description, { color: colors.textSecondary }]}>
+          {listing.description}
+        </Text>
 
-        <View style={styles.sellerRow}>
+        <View style={[styles.sellerRow, { borderTopColor: colors.border }]}>
           <View>
-            <Text style={styles.sellerName}>{listing.seller_name}</Text>
-            <Text style={styles.verifiedText}>Verified @ndmu.edu.ph Student</Text>
+            <Text style={[styles.sellerName, { color: colors.textPrimary }]}>
+              {listing.seller_name}
+            </Text>
+            <Text style={[styles.verifiedText, { color: colors.primary }]}>
+              Verified @ndmu.edu.ph Student
+            </Text>
           </View>
           <View style={styles.goldBadge}>
             <Text style={styles.goldBadgeText}>★ {Number(listing.credibility_score).toFixed(2)}</Text>
@@ -227,8 +246,12 @@ export const ListingDetailScreen: React.FC<Props> = ({
       </View>
 
       {/* Zero-Commission NDMU Campus Meetup Settlement */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>NDMU On-Campus Meetup & Settlement</Text>
+      <View
+        style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      >
+        <Text style={[styles.sectionTitle, { color: colors.primary }]}>
+          NDMU On-Campus Meetup & Settlement
+        </Text>
         <Text style={styles.zeroFeeText}>0% Platform Commission • Direct Peer-to-Peer Handoff</Text>
 
         {!activeTx && !isSeller && listing.status === 'available' ? (

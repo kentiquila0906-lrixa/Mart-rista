@@ -188,11 +188,30 @@ export const api = {
     ),
 
   getRoomMessages: (roomId: string, token: string, limit = 20, offset = 0) =>
-    request<{ messages: ChatMessage[] }>(
-      `/api/chat/rooms/${roomId}/messages?limit=${limit}&offset=${offset}`,
-      {},
+    request<{
+      messages: ChatMessage[];
+      is_blocked_by_me: boolean;
+      is_blocked_by_peer: boolean;
+    }>(`/api/chat/rooms/${roomId}/messages?limit=${limit}&offset=${offset}`, {}, token),
+
+  markRoomRead: (roomId: string, token: string) =>
+    request<{ marked_read: number }>(`/api/chat/rooms/${roomId}/read`, { method: 'PATCH' }, token),
+
+  deleteChatRoom: (roomId: string, token: string) =>
+    request<{ deleted: boolean }>(`/api/chat/rooms/${roomId}`, { method: 'DELETE' }, token),
+
+  unsendMessage: (messageId: string, token: string) =>
+    request<{ message: ChatMessage }>(
+      `/api/chat/messages/${messageId}/unsend`,
+      { method: 'PATCH' },
       token
     ),
+
+  blockUser: (peerId: string, token: string) =>
+    request<{ blocked: boolean }>(`/api/chat/blocks/${peerId}`, { method: 'POST' }, token),
+
+  unblockUser: (peerId: string, token: string) =>
+    request<{ blocked: boolean }>(`/api/chat/blocks/${peerId}`, { method: 'DELETE' }, token),
 
   getTransactions: (token: string) =>
     request<{ transactions: Transaction[] }>('/api/transactions', {}, token),

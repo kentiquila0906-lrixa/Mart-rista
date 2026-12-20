@@ -8,20 +8,33 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
-import { NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
+import { NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
+import { useTheme } from '../theme/ThemeContext';
 import { ChatRoom } from '../types';
 
 interface Props {
   authToken: string;
   currentUserId: string;
   onOpenChat: (room: ChatRoom, listingTitle: string) => void;
+  onNotify: (message: string, tone?: ToastTone) => void;
+  onUnreadChange?: (totalUnread: number) => void;
 }
 
-export const ChatsListScreen: React.FC<Props> = ({ authToken, currentUserId, onOpenChat }) => {
+export const ChatsListScreen: React.FC<Props> = ({
+  authToken,
+  currentUserId,
+  onOpenChat,
+  onNotify,
+  onUnreadChange,
+}) => {
+  const { colors } = useTheme();
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [confirmDeleteRoomId, setConfirmDeleteRoomId] = useState<string | null>(null);
 
   const loadRooms = useCallback(
     async (isRefresh = false) => {
@@ -30,134 +43,209 @@ export const ChatsListScreen: React.FC<Props> = ({ authToken, currentUserId, onO
       try {
         const res = await api.getChatRooms(authToken);
         setRooms(res.rooms);
+        const total = res.rooms.reduce((acc, r) => acc + (r.unread_count || 0), 0);
+        onUnreadChange?.(total);
+      } catch (err: unknown) {
+        onNotify(err instanceof Error ? err.message : 'Failed to load chats.', 'error');
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [authToken]
+    [authToken, onNotify, onUnreadChange]
   );
 
   useEffect(() => {
     loadRooms(false);
   }, [loadRooms]);
 
+  const handleDeleteRoom = async (room: ChatRoom) => {
+    if (confirmDeleteRoomId !== room.room_id) {
+      setConfirmDeleteRoomId(room.room_id);
+      onNotify('Tap trash again to delete this conversation.', 'info');
+      return;
+    }
+    try {
+      await api.deleteChatRoom(room.room_id, authToken);
+      setConfirmDeleteRoomId(null);
+      onNotify('Conversation deleted.', 'success');
+      await loadRooms(true);
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : 'Could not delete conversation.', 'error');
+    }
+  };
+
   const renderRoom = useCallback(
     ({ item }: { item: ChatRoom }) => {
       const amBuyer = item.buyer_id === currentUserId;
-      const peerLabel = amBuyer ? `Seller: ${item.seller_name}` : `Buyer: ${item.buyer_name}`;
+      const peerName = item.peer_name || (amBuyer ? item.seller_name : item.buyer_name) || 'NDMU Student';
+      const initial = peerName.trim().charAt(0).toUpperCase() || 'N';
+      const unread = item.unread_count || 0;
       const timeLabel = item.last_message_at
         ? new Date(item.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         : '';
 
       return (
         <Pressable
-          style={styles.card}
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
           onPress={() => onOpenChat(item, item.listing_title || 'NDMU Listing')}
         >
-          <View style={styles.topRow}>
-            <Text style={styles.title} numberOfLines={1}>
-              {item.listing_title || 'Listing Chat'}
-            </Text>
-            {timeLabel ? <Text style={styles.time}>{timeLabel}</Text> : null}
+          <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
+            <Text style={styles.avatarText}>{initial}</Text>
           </View>
 
-          <View style={styles.peerRow}>
-            <View style={[styles.rolePill, amBuyer ? styles.buyerPill : styles.sellerPill]}>
-              <Text style={styles.roleText}>{amBuyer ? 'BUYING' : 'SELLING'}</Text>
+          <View style={{ flex: 1 }}>
+            <View style={styles.topRow}>
+              <Text
+                style={[
+                  styles.peerName,
+                  { color: colors.textPrimary },
+                  unread > 0 && { fontWeight: '800' },
+                ]}
+                numberOfLines={1}
+              >
+                {peerName}
+              </Text>
+              {timeLabel ? (
+                <Text style={[styles.time, { color: colors.textMuted }]}>{timeLabel}</Text>
+              ) : null}
             </View>
-            <Text style={styles.meta} numberOfLines={1}>
-              {peerLabel}
+
+            <Text style={[styles.listingLine, { color: colors.primary }]} numberOfLines={1}>
+              {amBuyer ? 'Buying' : 'Selling'}: {item.listing_title || 'NDMU Listing'}
             </Text>
-            {(item.flagged_count || 0) > 0 ? (
-              <View style={styles.flagPill}>
-                <Text style={styles.flagText}>Safety Notice</Text>
-              </View>
-            ) : null}
+
+            <View style={styles.bottomRow}>
+              <Text
+                style={[
+                  styles.preview,
+                  {
+                    color: unread > 0 ? colors.textPrimary : colors.textSecondary,
+                    fontWeight: unread > 0 ? '700' : '400',
+                    fontStyle: item.last_message_unsent ? 'italic' : 'normal',
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {item.is_blocked_by_me
+                  ? 'You blocked this user'
+                  : item.last_message || 'No messages yet'}
+              </Text>
+
+              {unread > 0 ? (
+                <View style={[styles.unreadBadge, { backgroundColor: colors.badgeRed }]}>
+                  <Text style={styles.unreadText}>{unread > 99 ? '99+' : unread}</Text>
+                </View>
+              ) : null}
+
+              <Pressable
+                onPress={() => handleDeleteRoom(item)}
+                hitSlop={8}
+                style={styles.trashBtn}
+              >
+                <Ionicons
+                  name="trash-outline"
+                  size={15}
+                  color={
+                    confirmDeleteRoomId === item.room_id ? colors.dangerText : colors.textMuted
+                  }
+                />
+              </Pressable>
+            </View>
           </View>
-
-          <Text style={styles.preview} numberOfLines={1}>
-            {item.last_message || 'No messages yet — tap to start campus negotiation'}
-          </Text>
-
-          <Text style={styles.price}>
-            PHP {Number(item.listing_price || 0).toFixed(2)} • {(item.listing_status || '').toUpperCase()}
-          </Text>
         </Pressable>
       );
     },
-    [onOpenChat, currentUserId]
+    [onOpenChat, currentUserId, colors, confirmDeleteRoomId]
   );
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={NDMU_COLORS.primary} />
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
 
   return (
-    <FlatList
-      style={styles.container}
-      data={rooms}
-      keyExtractor={(r) => r.room_id}
-      renderItem={renderRoom}
-      windowSize={5}
-      maxToRenderPerBatch={8}
-      removeClippedSubviews={true}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => loadRooms(true)}
-          colors={[NDMU_COLORS.primary]}
-        />
-      }
-      ListEmptyComponent={
-        <View style={styles.center}>
-          <Text style={styles.emptyTitle}>No listing chats yet</Text>
-          <Text style={styles.emptySub}>
-            Open any listing in the catalog and tap "Message Seller" to start an isolated listing-bound chat.
-          </Text>
-        </View>
-      }
-    />
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={[styles.titleBar, { borderBottomColor: colors.border }]}>
+        <Text style={[styles.screenTitle, { color: colors.textPrimary }]}>Messages</Text>
+      </View>
+      <FlatList
+        data={rooms}
+        keyExtractor={(r) => r.room_id}
+        renderItem={renderRoom}
+        windowSize={5}
+        maxToRenderPerBatch={8}
+        removeClippedSubviews={true}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadRooms(true)}
+            colors={[colors.primary]}
+          />
+        }
+        ListEmptyComponent={
+          <View style={styles.center}>
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No conversations yet</Text>
+            <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+              Open any listing in the catalog and tap "Message Seller" to start chatting.
+            </Text>
+          </View>
+        }
+      />
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: NDMU_COLORS.background },
+  container: { flex: 1 },
+  titleBar: {
+    paddingHorizontal: NDMU_SPACING.lg,
+    paddingVertical: NDMU_SPACING.md,
+    borderBottomWidth: 1,
+  },
+  screenTitle: { fontSize: 19, fontWeight: '800' },
   content: { padding: NDMU_SPACING.md },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: {
-    backgroundColor: NDMU_COLORS.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     borderWidth: 1,
-    borderColor: NDMU_COLORS.border,
     borderRadius: NDMU_RADIUS.md,
     padding: NDMU_SPACING.md,
-    marginBottom: NDMU_SPACING.md,
+    marginBottom: NDMU_SPACING.sm,
   },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  title: { flex: 1, color: NDMU_COLORS.textPrimary, fontWeight: '700', fontSize: 14 },
-  time: { color: NDMU_COLORS.textMuted, fontSize: 10 },
-  peerRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
-  rolePill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  buyerPill: { backgroundColor: NDMU_COLORS.goldSoft },
-  sellerPill: { backgroundColor: NDMU_COLORS.primarySoft },
-  roleText: { fontSize: 9, fontWeight: '800', color: NDMU_COLORS.primaryDark },
-  meta: { flex: 1, color: NDMU_COLORS.textSecondary, fontSize: 11 },
-  flagPill: {
-    backgroundColor: NDMU_COLORS.warningBg,
-    borderWidth: 1,
-    borderColor: NDMU_COLORS.warningBorder,
+  peerName: { flex: 1, fontSize: 14, fontWeight: '700' },
+  time: { fontSize: 10 },
+  listingLine: { fontSize: 11, fontWeight: '700', marginTop: 2 },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  preview: { flex: 1, fontSize: 12 },
+  unreadBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
     paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  flagText: { fontSize: 9, fontWeight: '700', color: NDMU_COLORS.warningText },
-  preview: { color: NDMU_COLORS.textPrimary, fontSize: 12, marginTop: 6 },
-  price: { color: NDMU_COLORS.primary, fontWeight: '700', fontSize: 11, marginTop: 6 },
-  emptyTitle: { color: NDMU_COLORS.textPrimary, fontWeight: '700', fontSize: 15 },
-  emptySub: { color: NDMU_COLORS.textMuted, fontSize: 12, marginTop: 6, textAlign: 'center' },
+  unreadText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  trashBtn: { padding: 4 },
+  emptyTitle: { fontWeight: '700', fontSize: 15 },
+  emptySub: { fontSize: 12, marginTop: 6, textAlign: 'center' },
 });

@@ -14,6 +14,7 @@ import { ListingCard } from '../components/ListingCard';
 import { api } from '../services/api';
 import { loadCachedListings, saveCachedListings } from '../services/offlineCache';
 import { CONDITION_TAGS, NDMU_COLLEGES, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
+import { useTheme } from '../theme/ThemeContext';
 import { CollegeCode, ConditionTag, ListingSummary } from '../types';
 
 interface Props {
@@ -25,6 +26,7 @@ interface Props {
 const PAGE_LIMIT = 20;
 
 export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOfflineChange }) => {
+  const { colors } = useTheme();
   const [selectedCollege, setSelectedCollege] = useState<CollegeCode | undefined>(undefined);
   const [selectedCondition, setSelectedCondition] = useState<ConditionTag | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -114,34 +116,45 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
   const activeFilterCount = (selectedCollege ? 1 : 0) + (selectedCondition ? 1 : 0);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.topBar}>
-        <View style={styles.searchWrap}>
-          <Ionicons name="search-outline" size={16} color={NDMU_COLORS.textMuted} />
+        <View
+          style={[
+            styles.searchWrap,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons name="search-outline" size={16} color={colors.textMuted} />
           <TextInput
             value={searchInput}
             onChangeText={setSearchInput}
             placeholder="Search items, books, snacks..."
-            placeholderTextColor={NDMU_COLORS.textMuted}
-            style={styles.searchInput}
+            placeholderTextColor={colors.textMuted}
+            style={[styles.searchInput, { color: colors.textPrimary }]}
             returnKeyType="search"
           />
           {searchInput.length > 0 ? (
             <Pressable onPress={() => setSearchInput('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={16} color={NDMU_COLORS.textMuted} />
+              <Ionicons name="close-circle" size={16} color={colors.textMuted} />
             </Pressable>
           ) : null}
         </View>
 
         <Pressable
           onPress={() => setFilterOpen((prev) => !prev)}
-          style={[styles.filterBtn, (filterOpen || activeFilterCount > 0) && styles.filterBtnActive]}
+          style={[
+            styles.filterBtn,
+            {
+              backgroundColor: filterOpen || activeFilterCount > 0 ? colors.primary : colors.surface,
+              borderColor: filterOpen || activeFilterCount > 0 ? colors.primary : colors.border,
+            },
+          ]}
           accessibilityLabel="Toggle filters"
         >
           <Ionicons
             name="options-outline"
             size={18}
-            color={filterOpen || activeFilterCount > 0 ? NDMU_COLORS.white : NDMU_COLORS.primary}
+            color={filterOpen || activeFilterCount > 0 ? '#FFFFFF' : colors.primary}
           />
           {activeFilterCount > 0 ? (
             <View style={styles.filterBadge}>
@@ -152,7 +165,12 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
       </View>
 
       {filterOpen ? (
-        <View style={styles.filterDropdown}>
+        <View
+          style={[
+            styles.filterDropdown,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <View style={styles.filterHeaderRow}>
             <Text style={styles.filterLabel}>NDMU College</Text>
             {activeFilterCount > 0 ? (

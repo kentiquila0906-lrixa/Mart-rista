@@ -1,6 +1,7 @@
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
+import { useTheme } from '../theme/ThemeContext';
 import { ListingSummary } from '../types';
 
 interface Props {
@@ -9,47 +10,68 @@ interface Props {
 }
 
 export const ListingCard: React.FC<Props> = React.memo(({ item, onPress }) => {
+  const { colors } = useTheme();
   return (
-    <Pressable style={styles.card} onPress={() => onPress(item)}>
+    <Pressable
+      style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      onPress={() => onPress(item)}
+    >
       {item.image_url ? (
         <Image source={{ uri: item.image_url }} style={styles.thumbnail} resizeMode="cover" />
       ) : (
-        <View style={styles.placeholderBox}>
-          <Text style={styles.placeholderCode}>{item.course_code || item.college_code || 'NDMU'}</Text>
-          <Text style={styles.placeholderSub}>NDMU Campus Item</Text>
+        <View style={[styles.placeholderBox, { backgroundColor: colors.primarySoft }]}>
+          <Text style={[styles.placeholderCode, { color: colors.primary }]}>
+            {item.course_code || item.college_code || 'NDMU'}
+          </Text>
+          <Text style={[styles.placeholderSub, { color: colors.textSecondary }]}>
+            NDMU Campus Item
+          </Text>
         </View>
       )}
 
       <View style={styles.body}>
         <View style={styles.tagRow}>
           {item.college_code ? (
-            <View style={styles.collegeBadge}>
+            <View style={[styles.collegeBadge, { backgroundColor: colors.primary }]}>
               <Text style={styles.collegeBadgeText}>{item.college_code}</Text>
             </View>
           ) : null}
           {item.course_code ? (
-            <View style={styles.courseBadge}>
-              <Text style={styles.courseBadgeText}>{item.course_code}</Text>
+            <View style={[styles.courseBadge, { backgroundColor: colors.primarySoft }]}>
+              <Text style={[styles.courseBadgeText, { color: colors.primary }]}>
+                {item.course_code}
+              </Text>
             </View>
           ) : null}
-          <View style={styles.conditionBadge}>
-            <Text style={styles.conditionText}>{item.condition_tag}</Text>
+          <View style={[styles.conditionBadge, { backgroundColor: colors.background }]}>
+            <Text style={[styles.conditionText, { color: colors.textSecondary }]}>
+              {item.condition_tag}
+            </Text>
           </View>
         </View>
 
-        <Text style={styles.title} numberOfLines={2}>
+        <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={2}>
           {item.title}
         </Text>
 
         <View style={styles.footerRow}>
-          <Text style={styles.price}>PHP {Number(item.price).toFixed(2)}</Text>
-          <View style={styles.credBadge}>
-            <Text style={styles.credText}>★ {Number(item.credibility_score).toFixed(2)}</Text>
+          <Text style={[styles.price, { color: colors.primary }]}>
+            PHP {Number(item.price).toFixed(2)}
+          </Text>
+          <View
+            style={[
+              styles.credBadge,
+              { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder },
+            ]}
+          >
+            <Text style={[styles.credText, { color: colors.gold }]}>
+              ★ {Number(item.credibility_score).toFixed(2)}
+            </Text>
           </View>
         </View>
 
         {typeof item.similarity_score === 'number' ? (
-          <Text style={styles.matchText}>
+          <Text style={[styles.matchText, { color: colors.textMuted }]}>
             Semantic match: {Math.round(item.similarity_score * 100)}%
           </Text>
         ) : null}

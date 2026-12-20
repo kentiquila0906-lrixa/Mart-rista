@@ -14,6 +14,7 @@ import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
 import { compressAndUploadImage } from '../services/cloudinary';
 import { CONDITION_TAGS, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
+import { useTheme } from '../theme/ThemeContext';
 import { ConditionTag, Course } from '../types';
 
 interface Props {
@@ -29,6 +30,7 @@ export const CreateListingScreen: React.FC<Props> = ({
   onCreated,
   onNotify,
 }) => {
+  const { colors } = useTheme();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
@@ -134,37 +136,52 @@ export const CreateListingScreen: React.FC<Props> = ({
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.heading}>Post an Item</Text>
-      <Text style={styles.sub}>Course materials or campus community items • Photos auto-compressed to 1080px JPEG.</Text>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={styles.content}
+    >
+      <Text style={[styles.heading, { color: colors.primary }]}>Post an Item</Text>
+      <Text style={[styles.sub, { color: colors.textSecondary }]}>
+        Course materials or campus community items • Photos auto-compressed to 1080px JPEG.
+      </Text>
 
-      <Text style={styles.label}>Title</Text>
+      <Text style={[styles.label, { color: colors.textPrimary }]}>Title</Text>
       <TextInput
         value={title}
         onChangeText={setTitle}
         placeholder="e.g. Casio fx-991ES PLUS Calculator"
-        placeholderTextColor={NDMU_COLORS.textMuted}
-        style={styles.input}
+        placeholderTextColor={colors.textMuted}
+        style={[
+          styles.input,
+          { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary },
+        ]}
       />
 
-      <Text style={styles.label}>Description</Text>
+      <Text style={[styles.label, { color: colors.textPrimary }]}>Description</Text>
       <TextInput
         value={description}
         onChangeText={setDescription}
         placeholder="Condition notes, edition, included accessories..."
-        placeholderTextColor={NDMU_COLORS.textMuted}
-        style={[styles.input, styles.textArea]}
+        placeholderTextColor={colors.textMuted}
+        style={[
+          styles.input,
+          styles.textArea,
+          { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary },
+        ]}
         multiline
       />
 
-      <Text style={styles.label}>Price (PHP)</Text>
+      <Text style={[styles.label, { color: colors.textPrimary }]}>Price (PHP)</Text>
       <TextInput
         value={price}
         onChangeText={setPrice}
         placeholder="e.g. 450"
-        placeholderTextColor={NDMU_COLORS.textMuted}
+        placeholderTextColor={colors.textMuted}
         keyboardType="numeric"
-        style={styles.input}
+        style={[
+          styles.input,
+          { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary },
+        ]}
       />
 
       <Text style={styles.label}>Condition</Text>

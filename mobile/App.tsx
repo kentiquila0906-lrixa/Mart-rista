@@ -14,19 +14,20 @@ import { LoginScreen } from './src/screens/LoginScreen';
 import { MyActivityScreen } from './src/screens/MyActivityScreen';
 import { api } from './src/services/api';
 import { clearAuthToken, loadAuthToken, saveAuthToken } from './src/services/authStorage';
-import { NDMU_COLORS, NDMU_SPACING } from './src/theme/ndmuTheme';
+import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { ChatRoom, DevUser } from './src/types';
 
-type ActiveTab = 'catalog' | 'sell' | 'chats' | 'activity';
+type ActiveTab = 'catalog' | 'sell' | 'chats' | 'user';
 
 const TABS: { key: ActiveTab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'catalog', label: 'Catalog', icon: 'storefront-outline' },
   { key: 'sell', label: 'Post', icon: 'add-circle-outline' },
   { key: 'chats', label: 'Chats', icon: 'chatbubbles-outline' },
-  { key: 'activity', label: 'Activity', icon: 'person-outline' },
+  { key: 'user', label: 'User', icon: 'person-outline' },
 ];
 
-export default function App() {
+const AppShell: React.FC = () => {
+  const { colors, isDark } = useTheme();
   const [booting, setBooting] = useState(true);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<DevUser | null>(null);
@@ -35,6 +36,7 @@ export default function App() {
   const [selectedListingId, setSelectedListingId] = useState<string | null>(null);
   const [activeChat, setActiveChat] = useState<{ room: ChatRoom; title: string } | null>(null);
   const [isOffline, setIsOffline] = useState(false);
+  const [totalUnread, setTotalUnread] = useState(0);
   const [toast, setToast] = useState<ToastData | null>(null);
 
   const showToast = useCallback((message: string, tone: ToastTone = 'success') => {
@@ -68,6 +70,22 @@ export default function App() {
     };
   }, []);
 
+  // Keep total unread count fresh for the red badge on the Chats tab
+  const refreshUnread = useCallback(async () => {
+    if (!authToken) return;
+    try {
+      const res = await api.getChatRooms(authToken);
+      const sum = res.rooms.reduce((acc, r) => acc + (r.unread_count || 0), 0);
+      setTotalUnread(sum);
+    } catch {
+      // Non-fatal
+    }
+  }, [authToken]);
+
+  useEffect(() => {
+    refreshUnread();
+  }, [refreshUnread, activeTab, activeChat]);
+
   const handleAuthenticated = async (token: string, user: DevUser, isNewUser: boolean) => {
     await saveAuthToken(token);
     setAuthToken(token);
@@ -83,6 +101,7 @@ export default function App() {
     setShowBriefing(false);
     setSelectedListingId(null);
     setActiveChat(null);
+    setTotalUnread(0);
   };
 
   const openChat = (room: ChatRoom, title: string) => {
@@ -90,114 +109,141 @@ export default function App() {
   };
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <StatusBar style="light" />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
 
-        {booting ? (
-          <View style={styles.bootWrap}>
-            <ActivityIndicator size="large" color={NDMU_COLORS.goldBright} />
-            <Text style={styles.bootText}>Verifying NDMU session...</Text>
+      {booting ? (
+        <View style={[styles.bootWrap, { backgroundColor: colors.primary }]}>
+          <ActivityIndicator size="large" color={colors.goldBright} />
+          <Text style={styles.bootText}>Verifying NDMU session...</Text>
+        </View>
+      ) : !authToken || !currentUser ? (
+        <LoginScreen onAuthenticated={handleAuthenticated} />
+      ) : showBriefing ? (
+        <AppBriefingScreen user={currentUser} onFinish={() => setShowBriefing(false)} />
+      ) : (
+        <>
+          <View style={[styles.content, { backgroundColor: colors.background }]}>
+            {activeChat ? (
+              <ChatScreen
+                room={activeChat.room}
+                listingTitle={activeChat.title}
+                authToken={authToken}
+                currentUserId={currentUser.user_id}
+                onBack={() => {
+                  setActiveChat(null);
+                  refreshUnread();
+                }}
+                onNotify={showToast}
+              />
+            ) : selectedListingId ? (
+              <ListingDetailScreen
+                listingId={selectedListingId}
+                authToken={authToken}
+                currentUserId={currentUser.user_id}
+                isOffline={isOffline}
+                onBack={() => setSelectedListingId(null)}
+                onOpenChat={openChat}
+                onNotify={showToast}
+              />
+            ) : activeTab === 'catalog' ? (
+              <CatalogScreen
+                authToken={authToken}
+                onOpenListing={(item) => setSelectedListingId(item.listing_id)}
+                onOfflineChange={setIsOffline}
+              />
+            ) : activeTab === 'sell' ? (
+              <CreateListingScreen
+                authToken={authToken}
+                isOffline={isOffline}
+                onCreated={() => setActiveTab('catalog')}
+                onNotify={showToast}
+              />
+            ) : activeTab === 'chats' ? (
+              <ChatsListScreen
+                authToken={authToken}
+                currentUserId={currentUser.user_id}
+                onOpenChat={openChat}
+                onNotify={showToast}
+                onUnreadChange={setTotalUnread}
+              />
+            ) : (
+              <MyActivityScreen
+                authToken={authToken}
+                currentUser={currentUser}
+                onOpenListing={(id) => setSelectedListingId(id)}
+                onNotify={showToast}
+                onSignOut={handleSignOut}
+              />
+            )}
           </View>
-        ) : !authToken || !currentUser ? (
-          <LoginScreen onAuthenticated={handleAuthenticated} />
-        ) : showBriefing ? (
-          <AppBriefingScreen user={currentUser} onFinish={() => setShowBriefing(false)} />
-        ) : (
-          <>
-            <View style={styles.header}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.brand}>Mart-rista</Text>
-                <Text style={styles.subtitle} numberOfLines={1}>
-                  {currentUser.full_name} • {currentUser.email}
-                </Text>
-              </View>
-              <Pressable onPress={handleSignOut} style={styles.signOutPill}>
-                <Text style={styles.signOutText}>Sign Out</Text>
-              </Pressable>
-            </View>
 
-            <View style={styles.content}>
-              {activeChat ? (
-                <ChatScreen
-                  room={activeChat.room}
-                  listingTitle={activeChat.title}
-                  authToken={authToken}
-                  currentUserId={currentUser.user_id}
-                  onBack={() => setActiveChat(null)}
-                />
-              ) : selectedListingId ? (
-                <ListingDetailScreen
-                  listingId={selectedListingId}
-                  authToken={authToken}
-                  currentUserId={currentUser.user_id}
-                  isOffline={isOffline}
-                  onBack={() => setSelectedListingId(null)}
-                  onOpenChat={openChat}
-                  onNotify={showToast}
-                />
-              ) : activeTab === 'catalog' ? (
-                <CatalogScreen
-                  authToken={authToken}
-                  onOpenListing={(item) => setSelectedListingId(item.listing_id)}
-                  onOfflineChange={setIsOffline}
-                />
-              ) : activeTab === 'sell' ? (
-                <CreateListingScreen
-                  authToken={authToken}
-                  isOffline={isOffline}
-                  onCreated={() => setActiveTab('catalog')}
-                  onNotify={showToast}
-                />
-              ) : activeTab === 'chats' ? (
-                <ChatsListScreen
-                  authToken={authToken}
-                  currentUserId={currentUser.user_id}
-                  onOpenChat={openChat}
-                />
-              ) : (
-                <MyActivityScreen
-                  authToken={authToken}
-                  currentUser={currentUser}
-                  onOpenListing={(id) => setSelectedListingId(id)}
-                  onNotify={showToast}
-                />
-              )}
-            </View>
+          <ToastBanner
+            toast={toast}
+            onDismiss={dismissToast}
+            bottomOffset={activeChat ? 64 : 68}
+          />
 
-            <ToastBanner
-              toast={toast}
-              onDismiss={dismissToast}
-              bottomOffset={activeChat ? 64 : 68}
-            />
-
-            {!activeChat ? (
-              <View style={styles.tabBar}>
-                {TABS.map((tab) => {
-                  const active = activeTab === tab.key && !selectedListingId;
-                  return (
-                    <Pressable
-                      key={tab.key}
-                      onPress={() => {
-                        setSelectedListingId(null);
-                        setActiveTab(tab.key);
-                      }}
-                      style={[styles.tabBtn, active && styles.tabBtnActive]}
-                    >
+          {!activeChat ? (
+            <View
+              style={[
+                styles.tabBar,
+                { backgroundColor: colors.surface, borderTopColor: colors.border },
+              ]}
+            >
+              {TABS.map((tab) => {
+                const active = activeTab === tab.key && !selectedListingId;
+                return (
+                  <Pressable
+                    key={tab.key}
+                    onPress={() => {
+                      setSelectedListingId(null);
+                      setActiveTab(tab.key);
+                    }}
+                    style={[
+                      styles.tabBtn,
+                      active && { backgroundColor: colors.primarySoft },
+                    ]}
+                  >
+                    <View style={styles.iconWrap}>
                       <Ionicons
                         name={tab.icon}
-                        size={18}
-                        color={active ? NDMU_COLORS.primary : NDMU_COLORS.textSecondary}
+                        size={19}
+                        color={active ? colors.primary : colors.textSecondary}
                       />
-                      <Text style={[styles.tabText, active && styles.tabTextActive]}>{tab.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
-          </>
-        )}
-      </SafeAreaView>
+                      {tab.key === 'chats' && totalUnread > 0 ? (
+                        <View style={[styles.tabBadge, { backgroundColor: colors.badgeRed }]}>
+                          <Text style={styles.tabBadgeText}>
+                            {totalUnread > 99 ? '99+' : totalUnread}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text
+                      style={[
+                        styles.tabText,
+                        { color: active ? colors.primary : colors.textSecondary },
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+        </>
+      )}
+    </SafeAreaView>
+  );
+};
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AppShell />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
@@ -205,62 +251,23 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: NDMU_COLORS.primaryDark,
   },
   bootWrap: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: NDMU_COLORS.primary,
   },
   bootText: {
     color: '#CBE3D5',
     fontSize: 12,
     marginTop: 10,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    backgroundColor: NDMU_COLORS.primary,
-    paddingHorizontal: NDMU_SPACING.lg,
-    paddingVertical: NDMU_SPACING.md,
-    borderBottomWidth: 2,
-    borderBottomColor: NDMU_COLORS.goldBright,
-  },
-  brand: {
-    color: NDMU_COLORS.white,
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  subtitle: {
-    color: '#CBE3D5',
-    fontSize: 11,
-  },
-  signOutPill: {
-    backgroundColor: NDMU_COLORS.primaryDark,
-    borderWidth: 1,
-    borderColor: NDMU_COLORS.goldBright,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  signOutText: {
-    color: NDMU_COLORS.goldBright,
-    fontSize: 10,
-    fontWeight: '700',
-  },
   content: {
     flex: 1,
-    backgroundColor: NDMU_COLORS.background,
   },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: NDMU_COLORS.surface,
     borderTopWidth: 1,
-    borderTopColor: NDMU_COLORS.border,
     paddingVertical: 5,
     paddingHorizontal: 6,
   },
@@ -271,15 +278,27 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     gap: 2,
   },
-  tabBtnActive: {
-    backgroundColor: NDMU_COLORS.primarySoft,
+  iconWrap: {
+    position: 'relative',
+  },
+  tabBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -10,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
   },
   tabText: {
-    color: NDMU_COLORS.textSecondary,
     fontSize: 10,
     fontWeight: '700',
-  },
-  tabTextActive: {
-    color: NDMU_COLORS.primary,
   },
 });

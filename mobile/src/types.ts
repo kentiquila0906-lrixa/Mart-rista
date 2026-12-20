@@ -68,9 +68,15 @@ export interface ChatRoom {
   listing_status?: string;
   buyer_name?: string;
   seller_name?: string;
+  peer_id?: string;
+  peer_name?: string;
   last_message?: string | null;
   last_message_at?: string | null;
+  last_message_unsent?: boolean;
+  unread_count?: number;
   flagged_count?: number;
+  is_blocked_by_me?: boolean;
+  is_blocked_by_peer?: boolean;
 }
 
 export interface ChatMessage {
@@ -80,7 +86,11 @@ export interface ChatMessage {
   sender_name: string;
   content: string;
   safety_flagged: boolean;
+  delivered_at?: string | null;
+  read_at?: string | null;
+  unsent_at?: string | null;
   created_at: string;
+  local_status?: 'sending' | 'not_sent';
 }
 
 export interface SafetyWarningEvent {
