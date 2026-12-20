@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -21,6 +20,14 @@ interface Props {
 }
 
 type AuthStep = 'welcome' | 'signup' | 'signin' | 'otp';
+
+interface FieldErrors {
+  fullName?: string;
+  programCourse?: string;
+  college?: string;
+  email?: string;
+  otp?: string;
+}
 
 const NDMU_EMAIL_REGEX = /^[a-z0-9._%+-]+@ndmu\.edu\.ph$/i;
 const YEAR_LEVELS = ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year'] as const;
@@ -45,6 +52,11 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
   const [resendSeconds, setResendSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
 
+  // Inline validation & feedback (no intrusive alert popups)
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [infoBanner, setInfoBanner] = useState<string | null>(null);
+
   useEffect(() => {
     api
       .getColleges()
@@ -59,36 +71,64 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
     return () => clearTimeout(timer);
   }, [resendSeconds]);
 
+  const clearError = (key: keyof FieldErrors) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    if (formError) setFormError(null);
+  };
+
+  const resetMessages = () => {
+    setFieldErrors({});
+    setFormError(null);
+    setInfoBanner(null);
+  };
+
   const sendOtp = async (mode: 'signup' | 'signin') => {
     const cleanedEmail = email.trim().toLowerCase();
-    if (!NDMU_EMAIL_REGEX.test(cleanedEmail)) {
-      Alert.alert(
-        'NDMU Email Required',
-        'Please enter your official Notre Dame of Marbel University (@ndmu.edu.ph) email.'
-      );
-      return;
-    }
+    const errors: FieldErrors = {};
 
     if (mode === 'signup') {
-      if (!fullName.trim() || !programCourse.trim()) {
-        Alert.alert(
-          'Complete Your Profile',
-          'Please fill in your Full Name and Course / Program before continuing.'
-        );
-        return;
+      if (!fullName.trim()) {
+        errors.fullName = 'Please enter your full name.';
+      }
+      if (!programCourse.trim()) {
+        errors.programCourse = 'Please enter your course or program.';
+      }
+      if (colleges.length > 0 && !selectedCollegeId) {
+        errors.college = 'Please select your NDMU college.';
       }
     }
 
+    if (!cleanedEmail) {
+      errors.email = 'Please enter your @ndmu.edu.ph email address.';
+    } else if (!NDMU_EMAIL_REGEX.test(cleanedEmail)) {
+      errors.email = 'Must be an official @ndmu.edu.ph email address.';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setFormError(null);
+      return;
+    }
+
     setBusy(true);
+    setFieldErrors({});
+    setFormError(null);
+    setInfoBanner(null);
+
     try {
       const res = await api.requestOtp(cleanedEmail, mode);
       setEmail(cleanedEmail);
       setAuthMode(mode);
       setStep('otp');
       setResendSeconds(RESEND_COOLDOWN_SECONDS);
-      Alert.alert('6-Digit OTP Sent', res.message);
+      setInfoBanner(res.message);
     } catch (err: unknown) {
-      Alert.alert('Could Not Send OTP', err instanceof Error ? err.message : 'Unable to send OTP.');
+      setFormError(err instanceof Error ? err.message : 'Unable to send OTP.');
     } finally {
       setBusy(false);
     }
@@ -97,12 +137,13 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
   const handleResendOtp = async () => {
     if (resendSeconds > 0 || busy) return;
     setBusy(true);
+    setFormError(null);
     try {
       const res = await api.requestOtp(email.trim().toLowerCase(), authMode);
       setResendSeconds(RESEND_COOLDOWN_SECONDS);
-      Alert.alert('New OTP Sent', res.message);
+      setInfoBanner(res.message);
     } catch (err: unknown) {
-      Alert.alert('Resend Failed', err instanceof Error ? err.message : 'Unable to resend OTP.');
+      setFormError(err instanceof Error ? err.message : 'Unable to resend OTP.');
     } finally {
       setBusy(false);
     }
@@ -111,11 +152,13 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
   const handleVerifyOtp = async () => {
     const cleanedOtp = otp.trim();
     if (!/^\d{6}$/.test(cleanedOtp)) {
-      Alert.alert('Invalid Code', 'Enter the 6-digit numeric code sent to your @ndmu.edu.ph email.');
+      setFieldErrors({ otp: 'Enter the 6-digit numeric code sent to your @ndmu.edu.ph email.' });
       return;
     }
 
     setBusy(true);
+    setFieldErrors({});
+    setFormError(null);
     try {
       const payload =
         authMode === 'signup'
@@ -137,18 +180,20 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
       const shouldShowBriefing = authMode === 'signup' || res.is_new_user;
       onAuthenticated(res.token, res.user, shouldShowBriefing);
     } catch (err: unknown) {
-      Alert.alert('Verification Failed', err instanceof Error ? err.message : 'Invalid or expired OTP.');
+      setFormError(err instanceof Error ? err.message : 'Invalid or expired OTP.');
     } finally {
       setBusy(false);
     }
   };
+
+  const selectedCollege = colleges.find((c) => c.college_id === selectedCollegeId);
 
   return (
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {/* Official NDMU Hero Header */}
         <View style={styles.heroCard}>
           <Text style={styles.brand}>Mart-rista</Text>
@@ -183,6 +228,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
 
             <Pressable
               onPress={() => {
+                resetMessages();
                 setAuthMode('signup');
                 setStep('signup');
               }}
@@ -193,6 +239,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
 
             <Pressable
               onPress={() => {
+                resetMessages();
                 setAuthMode('signin');
                 setStep('signin');
               }}
@@ -203,10 +250,16 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
           </View>
         ) : null}
 
-        {/* STEP 2A: SIGN UP (NEW STUDENT) */}
+        {/* STEP 2A: SIGN UP */}
         {step === 'signup' ? (
           <View style={styles.card}>
-            <Pressable onPress={() => setStep('welcome')} style={styles.backRow}>
+            <Pressable
+              onPress={() => {
+                resetMessages();
+                setStep('welcome');
+              }}
+              style={styles.backRow}
+            >
               <Text style={styles.backText}>← Back to Welcome</Text>
             </Pressable>
 
@@ -215,23 +268,41 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               Enter your NDMU student details. We'll automatically send a 6-digit OTP to verify your institutional email.
             </Text>
 
+            {formError ? (
+              <View style={styles.errorBanner}>
+                <Text style={styles.errorBannerText}>{formError}</Text>
+              </View>
+            ) : null}
+
             <Text style={styles.label}>Full Name</Text>
             <TextInput
               value={fullName}
-              onChangeText={setFullName}
+              onChangeText={(val) => {
+                setFullName(val);
+                clearError('fullName');
+              }}
               placeholder="e.g. Juan M. Dela Cruz Jr."
               placeholderTextColor={NDMU_COLORS.textMuted}
-              style={styles.input}
+              style={[styles.input, fieldErrors.fullName && styles.inputError]}
             />
+            {fieldErrors.fullName ? (
+              <Text style={styles.fieldErrorText}>{fieldErrors.fullName}</Text>
+            ) : null}
 
             <Text style={styles.label}>Course / Program</Text>
             <TextInput
               value={programCourse}
-              onChangeText={setProgramCourse}
+              onChangeText={(val) => {
+                setProgramCourse(val);
+                clearError('programCourse');
+              }}
               placeholder="e.g. BS Computer Science, BS Nursing, BSA"
               placeholderTextColor={NDMU_COLORS.textMuted}
-              style={styles.input}
+              style={[styles.input, fieldErrors.programCourse && styles.inputError]}
             />
+            {fieldErrors.programCourse ? (
+              <Text style={styles.fieldErrorText}>{fieldErrors.programCourse}</Text>
+            ) : null}
 
             <Text style={styles.label}>Year Level</Text>
             <Pressable
@@ -278,26 +349,25 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
                     setCollegeDropdownOpen((prev) => !prev);
                     setYearDropdownOpen(false);
                   }}
-                  style={styles.dropdownTrigger}
+                  style={[styles.dropdownTrigger, fieldErrors.college && styles.inputError]}
                 >
                   <Text
-                    style={
-                      selectedCollegeId ? styles.dropdownValue : styles.dropdownPlaceholder
-                    }
+                    style={selectedCollege ? styles.dropdownValue : styles.dropdownPlaceholder}
                     numberOfLines={1}
                   >
-                    {colleges.find((c) => c.college_id === selectedCollegeId)
-                      ? `${colleges.find((c) => c.college_id === selectedCollegeId)!.college_code} — ${
-                          colleges.find((c) => c.college_id === selectedCollegeId)!.college_name
-                        }`
+                    {selectedCollege
+                      ? `${selectedCollege.college_code} — ${selectedCollege.college_name}`
                       : 'Select your NDMU College'}
                   </Text>
                   <Ionicons
                     name={collegeDropdownOpen ? 'chevron-up' : 'chevron-down'}
                     size={16}
-                    color={NDMU_COLORS.textSecondary}
+                    color={fieldErrors.college ? NDMU_COLORS.dangerBorder : NDMU_COLORS.textSecondary}
                   />
                 </Pressable>
+                {fieldErrors.college ? (
+                  <Text style={styles.fieldErrorText}>{fieldErrors.college}</Text>
+                ) : null}
                 {collegeDropdownOpen ? (
                   <View style={styles.dropdownMenu}>
                     {colleges.map((c) => {
@@ -308,6 +378,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
                           onPress={() => {
                             setSelectedCollegeId(c.college_id);
                             setCollegeDropdownOpen(false);
+                            clearError('college');
                           }}
                           style={[styles.dropdownItem, active && styles.dropdownItemActive]}
                         >
@@ -330,13 +401,19 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
             <Text style={styles.label}>Institutional Email (@ndmu.edu.ph)</Text>
             <TextInput
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(val) => {
+                setEmail(val);
+                clearError('email');
+              }}
               placeholder="firstname.lastname@ndmu.edu.ph"
               placeholderTextColor={NDMU_COLORS.textMuted}
               autoCapitalize="none"
               keyboardType="email-address"
-              style={styles.input}
+              style={[styles.input, fieldErrors.email && styles.inputError]}
             />
+            {fieldErrors.email ? (
+              <Text style={styles.fieldErrorText}>{fieldErrors.email}</Text>
+            ) : null}
 
             <Pressable
               onPress={() => sendOtp('signup')}
@@ -352,10 +429,16 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
           </View>
         ) : null}
 
-        {/* STEP 2B: SIGN IN (RETURNING STUDENT) */}
+        {/* STEP 2B: SIGN IN */}
         {step === 'signin' ? (
           <View style={styles.card}>
-            <Pressable onPress={() => setStep('welcome')} style={styles.backRow}>
+            <Pressable
+              onPress={() => {
+                resetMessages();
+                setStep('welcome');
+              }}
+              style={styles.backRow}
+            >
               <Text style={styles.backText}>← Back to Welcome</Text>
             </Pressable>
 
@@ -364,16 +447,28 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               Enter your registered @ndmu.edu.ph email to receive a 6-digit sign-in code.
             </Text>
 
+            {formError ? (
+              <View style={styles.errorBanner}>
+                <Text style={styles.errorBannerText}>{formError}</Text>
+              </View>
+            ) : null}
+
             <Text style={styles.label}>Institutional Email</Text>
             <TextInput
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(val) => {
+                setEmail(val);
+                clearError('email');
+              }}
               placeholder="firstname.lastname@ndmu.edu.ph"
               placeholderTextColor={NDMU_COLORS.textMuted}
               autoCapitalize="none"
               keyboardType="email-address"
-              style={styles.input}
+              style={[styles.input, fieldErrors.email && styles.inputError]}
             />
+            {fieldErrors.email ? (
+              <Text style={styles.fieldErrorText}>{fieldErrors.email}</Text>
+            ) : null}
 
             <Pressable
               onPress={() => sendOtp('signin')}
@@ -389,6 +484,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
 
             <Pressable
               onPress={() => {
+                resetMessages();
                 setAuthMode('signup');
                 setStep('signup');
               }}
@@ -407,16 +503,34 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
               We sent a 6-digit code to <Text style={styles.bold}>{email}</Text>. Enter it below to continue.
             </Text>
 
+            {infoBanner ? (
+              <View style={styles.infoBanner}>
+                <Text style={styles.infoBannerText}>{infoBanner}</Text>
+              </View>
+            ) : null}
+
+            {formError ? (
+              <View style={styles.errorBanner}>
+                <Text style={styles.errorBannerText}>{formError}</Text>
+              </View>
+            ) : null}
+
             <Text style={styles.label}>6-Digit Verification Code</Text>
             <TextInput
               value={otp}
-              onChangeText={setOtp}
+              onChangeText={(val) => {
+                setOtp(val);
+                clearError('otp');
+              }}
               placeholder="123456"
               placeholderTextColor={NDMU_COLORS.textMuted}
               keyboardType="number-pad"
               maxLength={6}
-              style={[styles.input, styles.otpInput]}
+              style={[styles.input, styles.otpInput, fieldErrors.otp && styles.inputError]}
             />
+            {fieldErrors.otp ? (
+              <Text style={styles.fieldErrorText}>{fieldErrors.otp}</Text>
+            ) : null}
 
             <Pressable
               onPress={handleVerifyOtp}
@@ -446,6 +560,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
 
             <Pressable
               onPress={() => {
+                resetMessages();
                 setStep(authMode);
                 setOtp('');
               }}
@@ -504,6 +619,57 @@ const styles = StyleSheet.create({
   featureList: { marginTop: 16, gap: 10 },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   featureText: { color: NDMU_COLORS.textPrimary, fontSize: 13, fontWeight: '600', flex: 1 },
+  errorBanner: {
+    marginTop: 12,
+    backgroundColor: NDMU_COLORS.dangerBg,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.dangerBorder,
+    borderRadius: NDMU_RADIUS.sm,
+    padding: 10,
+  },
+  errorBannerText: { color: NDMU_COLORS.dangerText, fontSize: 12, fontWeight: '600' },
+  infoBanner: {
+    marginTop: 12,
+    backgroundColor: NDMU_COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.primary,
+    borderRadius: NDMU_RADIUS.sm,
+    padding: 10,
+  },
+  infoBannerText: { color: NDMU_COLORS.primary, fontSize: 12, fontWeight: '600' },
+  label: {
+    color: NDMU_COLORS.textPrimary,
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 12,
+    marginBottom: 5,
+  },
+  input: {
+    backgroundColor: NDMU_COLORS.background,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    borderRadius: NDMU_RADIUS.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: NDMU_COLORS.textPrimary,
+  },
+  inputError: {
+    borderColor: NDMU_COLORS.dangerBorder,
+    backgroundColor: NDMU_COLORS.dangerBg,
+  },
+  fieldErrorText: {
+    color: NDMU_COLORS.dangerText,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  otpInput: {
+    textAlign: 'center',
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: 8,
+  },
   dropdownTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -552,43 +718,6 @@ const styles = StyleSheet.create({
     color: NDMU_COLORS.primary,
     fontWeight: '700',
   },
-  label: {
-    color: NDMU_COLORS.textPrimary,
-    fontSize: 12,
-    fontWeight: '700',
-    marginTop: 12,
-    marginBottom: 5,
-  },
-  input: {
-    backgroundColor: NDMU_COLORS.background,
-    borderWidth: 1,
-    borderColor: NDMU_COLORS.border,
-    borderRadius: NDMU_RADIUS.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
-    color: NDMU_COLORS.textPrimary,
-  },
-  otpInput: {
-    textAlign: 'center',
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: 8,
-  },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: NDMU_RADIUS.pill,
-    borderWidth: 1,
-    borderColor: NDMU_COLORS.border,
-    backgroundColor: NDMU_COLORS.surface,
-  },
-  chipActive: { backgroundColor: NDMU_COLORS.primary, borderColor: NDMU_COLORS.primary },
-  chipGoldActive: { backgroundColor: NDMU_COLORS.goldSoft, borderColor: NDMU_COLORS.gold },
-  chipText: { color: NDMU_COLORS.textSecondary, fontSize: 11, fontWeight: '700' },
-  chipTextActive: { color: NDMU_COLORS.white },
-  chipGoldTextActive: { color: '#855D00' },
   primaryBtn: {
     marginTop: 18,
     backgroundColor: NDMU_COLORS.primary,
