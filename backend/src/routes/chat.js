@@ -31,6 +31,7 @@ router.get('/rooms', async (req, res, next) => {
               CASE WHEN cr.buyer_id = $1 THEN cr.seller_id ELSE cr.buyer_id END AS peer_id,
               CASE WHEN cr.buyer_id = $1 THEN seller.full_name ELSE buyer.full_name END AS peer_name,
               lm.content AS last_message,
+              lm.sender_id AS last_message_sender_id,
               lm.created_at AS last_message_at,
               (lm.unsent_at IS NOT NULL) AS last_message_unsent,
               COALESCE(uc.unread_count, 0)::int AS unread_count,
@@ -50,7 +51,7 @@ router.get('/rooms', async (req, res, next) => {
        JOIN users buyer ON cr.buyer_id = buyer.user_id
        JOIN users seller ON cr.seller_id = seller.user_id
        LEFT JOIN LATERAL (
-         SELECT content, created_at, unsent_at
+         SELECT content, sender_id, created_at, unsent_at
          FROM messages
          WHERE room_id = cr.room_id
          ORDER BY created_at DESC

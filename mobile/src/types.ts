@@ -71,6 +71,7 @@ export interface ChatRoom {
   peer_id?: string;
   peer_name?: string;
   last_message?: string | null;
+  last_message_sender_id?: string | null;
   last_message_at?: string | null;
   last_message_unsent?: boolean;
   unread_count?: number;

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -79,11 +80,20 @@ export const ChatsListScreen: React.FC<Props> = ({
     ({ item }: { item: ChatRoom }) => {
       const amBuyer = item.buyer_id === currentUserId;
       const peerName = item.peer_name || (amBuyer ? item.seller_name : item.buyer_name) || 'NDMU Student';
-      const initial = peerName.trim().charAt(0).toUpperCase() || 'N';
+      const listingTitle = item.listing_title || 'NDMU Listing';
       const unread = item.unread_count || 0;
       const timeLabel = item.last_message_at
         ? new Date(item.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         : '';
+
+      let previewText = 'No messages yet';
+      if (item.is_blocked_by_me) {
+        previewText = 'You blocked this user';
+      } else if (item.last_message) {
+        const senderPrefix =
+          item.last_message_sender_id === currentUserId ? 'YOU' : peerName;
+        previewText = `${senderPrefix}: ${item.last_message}`;
+      }
 
       return (
         <Pressable
@@ -91,32 +101,37 @@ export const ChatsListScreen: React.FC<Props> = ({
             styles.card,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
-          onPress={() => onOpenChat(item, item.listing_title || 'NDMU Listing')}
+          onPress={() => onOpenChat(item, listingTitle)}
         >
-          <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
-            <Text style={styles.avatarText}>{initial}</Text>
-          </View>
+          {/* Listed ITEM photo as chat profile picture */}
+          {item.listing_image_url ? (
+            <Image
+              source={{ uri: item.listing_image_url }}
+              style={[styles.itemAvatar, { borderColor: colors.border }]}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={[styles.itemAvatarPlaceholder, { backgroundColor: colors.primarySoft }]}>
+              <Ionicons name="bag-handle-outline" size={20} color={colors.primary} />
+            </View>
+          )}
 
           <View style={{ flex: 1 }}>
             <View style={styles.topRow}>
               <Text
                 style={[
-                  styles.peerName,
+                  styles.headerLine,
                   { color: colors.textPrimary },
                   unread > 0 && { fontWeight: '800' },
                 ]}
                 numberOfLines={1}
               >
-                {peerName}
+                {peerName} | {listingTitle}
               </Text>
               {timeLabel ? (
                 <Text style={[styles.time, { color: colors.textMuted }]}>{timeLabel}</Text>
               ) : null}
             </View>
-
-            <Text style={[styles.listingLine, { color: colors.primary }]} numberOfLines={1}>
-              {amBuyer ? 'Buying' : 'Selling'}: {item.listing_title || 'NDMU Listing'}
-            </Text>
 
             <View style={styles.bottomRow}>
               <Text
@@ -130,9 +145,7 @@ export const ChatsListScreen: React.FC<Props> = ({
                 ]}
                 numberOfLines={1}
               >
-                {item.is_blocked_by_me
-                  ? 'You blocked this user'
-                  : item.last_message || 'No messages yet'}
+                {previewText}
               </Text>
 
               {unread > 0 ? (
@@ -222,19 +235,23 @@ const styles = StyleSheet.create({
     padding: NDMU_SPACING.md,
     marginBottom: NDMU_SPACING.sm,
   },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  itemAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+  },
+  itemAvatarPlaceholder: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  peerName: { flex: 1, fontSize: 14, fontWeight: '700' },
+  headerLine: { flex: 1, fontSize: 13, fontWeight: '700' },
   time: { fontSize: 10 },
-  listingLine: { fontSize: 11, fontWeight: '700', marginTop: 2 },
-  bottomRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   preview: { flex: 1, fontSize: 12 },
   unreadBadge: {
     minWidth: 20,

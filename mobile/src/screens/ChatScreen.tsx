@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -48,6 +49,7 @@ export const ChatScreen: React.FC<Props> = ({
   const [isBlockedByMe, setIsBlockedByMe] = useState(Boolean(room.is_blocked_by_me));
   const [isBlockedByPeer, setIsBlockedByPeer] = useState(Boolean(room.is_blocked_by_peer));
   const socketRef = useRef<Socket | null>(null);
+  const listRef = useRef<FlatList<ChatMessage> | null>(null);
 
   const amBuyer = room.buyer_id === currentUserId;
   const peerId = room.peer_id || (amBuyer ? room.seller_id : room.buyer_id);
@@ -331,13 +333,26 @@ export const ChatScreen: React.FC<Props> = ({
         ]}
       >
         <BackButton onPress={onBack} />
+        {room.listing_image_url ? (
+          <Image
+            source={{ uri: room.listing_image_url }}
+            style={[styles.headerAvatar, { borderColor: colors.border }]}
+            resizeMode="cover"
+          />
+        ) : (
+          <View style={[styles.headerAvatarFallback, { backgroundColor: colors.primarySoft }]}>
+            <Ionicons name="bag-handle-outline" size={16} color={colors.primary} />
+          </View>
+        )}
         <View style={styles.headerMeta}>
           <Text style={[styles.headerTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-            {peerName}
+            {peerName} | {listingTitle}
           </Text>
-          <Text style={[styles.headerSub, { color: colors.primary }]} numberOfLines={1}>
-            For: {listingTitle}
-          </Text>
+          {typeof room.listing_price === 'number' ? (
+            <Text style={[styles.headerSub, { color: colors.primary }]} numberOfLines={1}>
+              PHP {Number(room.listing_price).toFixed(2)} • NDMU Campus Chat
+            </Text>
+          ) : null}
         </View>
         <Pressable onPress={() => setMenuOpen((o) => !o)} hitSlop={8} style={styles.menuBtn}>
           <Ionicons name="ellipsis-vertical" size={18} color={colors.textPrimary} />
@@ -384,6 +399,7 @@ export const ChatScreen: React.FC<Props> = ({
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={messages}
           keyExtractor={(m) => m.message_id}
           renderItem={renderMessage}
@@ -391,10 +407,27 @@ export const ChatScreen: React.FC<Props> = ({
           maxToRenderPerBatch={8}
           removeClippedSubviews={true}
           contentContainerStyle={styles.listContent}
-          ListEmptyComponent={
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              Tap any of your sent messages to unsend. Keep negotiations inside NDMU campus zones.
-            </Text>
+          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+          ListHeaderComponent={
+            <View style={styles.introCard}>
+              {room.listing_image_url ? (
+                <Image
+                  source={{ uri: room.listing_image_url }}
+                  style={[styles.introAvatar, { borderColor: colors.border }]}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={[styles.introAvatarFallback, { backgroundColor: colors.primarySoft }]}>
+                  <Ionicons name="bag-handle-outline" size={28} color={colors.primary} />
+                </View>
+              )}
+              <Text style={[styles.introTitle, { color: colors.textPrimary }]}>
+                {peerName} | {listingTitle}
+              </Text>
+              <Text style={[styles.introSub, { color: colors.textMuted }]}>
+                NDMU Marketplace listing-bound chat • Tap any sent message to unsend
+              </Text>
+            </View>
           }
         />
       )}
@@ -455,8 +488,21 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
   },
+  headerAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+  },
+  headerAvatarFallback: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerMeta: { flex: 1 },
-  headerTitle: { fontWeight: '800', fontSize: 14 },
+  headerTitle: { fontWeight: '800', fontSize: 13 },
   headerSub: { fontSize: 11, fontWeight: '600' },
   menuBtn: { padding: 6 },
   menuBar: {
@@ -478,8 +524,43 @@ const styles = StyleSheet.create({
   },
   menuActionText: { fontSize: 12, fontWeight: '700' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  listContent: { padding: NDMU_SPACING.md },
-  emptyText: { fontSize: 12, textAlign: 'center', marginTop: 24 },
+  // Bottom-oriented conversation layout (newest messages sit right above the composer)
+  listContent: {
+    flexGrow: 1,
+    justifyContent: 'flex-end',
+    padding: NDMU_SPACING.md,
+  },
+  introCard: {
+    alignItems: 'center',
+    paddingVertical: 20,
+    paddingHorizontal: 16,
+    marginBottom: 14,
+  },
+  introAvatar: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 2,
+    marginBottom: 10,
+  },
+  introAvatarFallback: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  introTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  introSub: {
+    fontSize: 11,
+    textAlign: 'center',
+    marginTop: 4,
+  },
   bubbleWrap: { marginBottom: 10, flexDirection: 'row' },
   alignRight: { justifyContent: 'flex-end' },
   alignLeft: { justifyContent: 'flex-start' },
