@@ -2,13 +2,16 @@
   "expo": {
     "name": "Mart-rista NDMU",
     "slug": "mart-rista-ndmu",
-    "version": "0.4.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "ph.edu.ndmu.martrista"
     },
     "android": {
+      "package": "ph.edu.ndmu.martrista",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#1B4332"
       }
