@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { CatalogScreen } from './src/screens/CatalogScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
@@ -8,12 +9,20 @@ import { ChatsListScreen } from './src/screens/ChatsListScreen';
 import { CreateListingScreen } from './src/screens/CreateListingScreen';
 import { ListingDetailScreen } from './src/screens/ListingDetailScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
+import { MyActivityScreen } from './src/screens/MyActivityScreen';
 import { api } from './src/services/api';
 import { clearAuthToken, loadAuthToken, saveAuthToken } from './src/services/authStorage';
 import { NDMU_COLORS, NDMU_SPACING } from './src/theme/ndmuTheme';
 import { ChatRoom, DevUser } from './src/types';
 
-type ActiveTab = 'catalog' | 'sell' | 'chats';
+type ActiveTab = 'catalog' | 'sell' | 'chats' | 'activity';
+
+const TABS: { key: ActiveTab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: 'catalog', label: 'Catalog', icon: 'storefront-outline' },
+  { key: 'sell', label: 'Post', icon: 'add-circle-outline' },
+  { key: 'chats', label: 'Chats', icon: 'chatbubbles-outline' },
+  { key: 'activity', label: 'Activity', icon: 'person-outline' },
+];
 
 export default function App() {
   const [booting, setBooting] = useState(true);
@@ -122,20 +131,24 @@ export default function App() {
                   isOffline={isOffline}
                   onCreated={() => setActiveTab('catalog')}
                 />
+              ) : activeTab === 'chats' ? (
+                <ChatsListScreen
+                  authToken={authToken}
+                  currentUserId={currentUser.user_id}
+                  onOpenChat={openChat}
+                />
               ) : (
-                <ChatsListScreen authToken={authToken} onOpenChat={openChat} />
+                <MyActivityScreen
+                  authToken={authToken}
+                  currentUser={currentUser}
+                  onOpenListing={(id) => setSelectedListingId(id)}
+                />
               )}
             </View>
 
             {!activeChat ? (
               <View style={styles.tabBar}>
-                {(
-                  [
-                    { key: 'catalog', label: 'Catalog' },
-                    { key: 'sell', label: 'Post Item' },
-                    { key: 'chats', label: 'Chats' },
-                  ] as const
-                ).map((tab) => {
+                {TABS.map((tab) => {
                   const active = activeTab === tab.key && !selectedListingId;
                   return (
                     <Pressable
@@ -146,6 +159,11 @@ export default function App() {
                       }}
                       style={[styles.tabBtn, active && styles.tabBtnActive]}
                     >
+                      <Ionicons
+                        name={tab.icon}
+                        size={18}
+                        color={active ? NDMU_COLORS.primary : NDMU_COLORS.textSecondary}
+                      />
                       <Text style={[styles.tabText, active && styles.tabTextActive]}>{tab.label}</Text>
                     </Pressable>
                   );
@@ -218,21 +236,22 @@ const styles = StyleSheet.create({
     backgroundColor: NDMU_COLORS.surface,
     borderTopWidth: 1,
     borderTopColor: NDMU_COLORS.border,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 6,
   },
   tabBtn: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 5,
     borderRadius: 8,
+    gap: 2,
   },
   tabBtnActive: {
     backgroundColor: NDMU_COLORS.primarySoft,
   },
   tabText: {
     color: NDMU_COLORS.textSecondary,
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '700',
   },
   tabTextActive: {

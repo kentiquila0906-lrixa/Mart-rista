@@ -12,8 +12,8 @@ import {
 import { ListingCard } from '../components/ListingCard';
 import { api } from '../services/api';
 import { loadCachedListings, saveCachedListings } from '../services/offlineCache';
-import { NDMU_COLLEGES, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
-import { CollegeCode, ListingSummary } from '../types';
+import { CONDITION_TAGS, NDMU_COLLEGES, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
+import { CollegeCode, ConditionTag, ListingSummary } from '../types';
 
 interface Props {
   authToken: string;
@@ -25,6 +25,7 @@ const PAGE_LIMIT = 20;
 
 export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOfflineChange }) => {
   const [selectedCollege, setSelectedCollege] = useState<CollegeCode | undefined>(undefined);
+  const [selectedCondition, setSelectedCondition] = useState<ConditionTag | undefined>(undefined);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [listings, setListings] = useState<ListingSummary[]>([]);
@@ -58,6 +59,7 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
             {
               query: debouncedQuery,
               college_code: selectedCollege,
+              condition_tag: selectedCondition,
               limit: PAGE_LIMIT,
               offset: 0,
             },
@@ -68,6 +70,7 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
           const res = await api.getListings(
             {
               college_code: selectedCollege,
+              condition_tag: selectedCondition,
               limit: PAGE_LIMIT,
               offset: 0,
             },
@@ -94,7 +97,7 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
         setRefreshing(false);
       }
     },
-    [debouncedQuery, selectedCollege, authToken, onOfflineChange]
+    [debouncedQuery, selectedCollege, selectedCondition, authToken, onOfflineChange]
   );
 
   useEffect(() => {
@@ -140,6 +143,21 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
               style={[styles.chip, active && styles.chipActive]}
             >
               <Text style={[styles.chipText, active && styles.chipTextActive]}>{code}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={styles.condRow}>
+        {CONDITION_TAGS.map((tag) => {
+          const active = selectedCondition === tag;
+          return (
+            <Pressable
+              key={tag}
+              onPress={() => setSelectedCondition(active ? undefined : tag)}
+              style={[styles.condChip, active && styles.condChipActive]}
+            >
+              <Text style={[styles.condText, active && styles.condTextActive]}>{tag}</Text>
             </Pressable>
           );
         })}
@@ -253,6 +271,33 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: NDMU_COLORS.white,
+  },
+  condRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingHorizontal: NDMU_SPACING.md,
+    paddingBottom: NDMU_SPACING.sm,
+  },
+  condChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: NDMU_RADIUS.pill,
+    borderWidth: 1,
+    borderColor: NDMU_COLORS.border,
+    backgroundColor: NDMU_COLORS.surface,
+  },
+  condChipActive: {
+    backgroundColor: NDMU_COLORS.goldSoft,
+    borderColor: NDMU_COLORS.gold,
+  },
+  condText: {
+    color: NDMU_COLORS.textMuted,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  condTextActive: {
+    color: '#855D00',
   },
   offlineBanner: {
     marginHorizontal: NDMU_SPACING.md,

@@ -1,7 +1,7 @@
 import React from 'react';
 import { AdminUser } from '../services/adminApi';
 
-export type AdminSection = 'queue' | 'users' | 'registry' | 'audit';
+export type AdminSection = 'queue' | 'listings' | 'users' | 'registry' | 'audit';
 
 interface Props {
   active: AdminSection;
@@ -12,6 +12,7 @@ interface Props {
 
 const NAV_ITEMS: { key: AdminSection; label: string }[] = [
   { key: 'queue', label: 'AI Anomaly & Safety Queue' },
+  { key: 'listings', label: 'Listings Directory' },
   { key: 'users', label: 'User Governance' },
   { key: 'registry', label: 'NDMU Academic Registry' },
   { key: 'audit', label: 'Audit Logs' },

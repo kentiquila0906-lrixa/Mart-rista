@@ -13,6 +13,54 @@ export function clearAdminToken(): void {
   sessionStorage.removeItem(TOKEN_STORAGE_KEY);
 }
 
+export interface OverviewMetrics {
+  total_students: number;
+  active_listings: number;
+  flagged_listings: number;
+  safety_flagged_messages: number;
+  completed_meetups: number;
+}
+
+export interface AdminListingRow {
+  listing_id: string;
+  title: string;
+  price: number;
+  condition_tag: string;
+  image_url: string | null;
+  status: string;
+  anomaly_score: number;
+  anomaly_reason: string | null;
+  created_at: string;
+  seller_name: string;
+  seller_email: string;
+  course_code: string | null;
+  college_code: string | null;
+}
+
+export interface ThreadMessage {
+  message_id: string;
+  sender_id: string;
+  sender_name: string;
+  sender_side: 'BUYER' | 'SELLER';
+  content: string;
+  safety_flagged: boolean;
+  created_at: string;
+}
+
+export interface ThreadDetail {
+  room: {
+    room_id: string;
+    listing_id: string;
+    listing_title: string;
+    listing_status: string;
+    buyer_name: string;
+    buyer_email: string;
+    seller_name: string;
+    seller_email: string;
+  };
+  messages: ThreadMessage[];
+}
+
 export interface FlaggedListing {
   listing_id: string;
   title: string;
@@ -125,6 +173,22 @@ export const adminApi = {
     }),
 
   getMe: () => adminFetch<{ user: AdminUser }>('/api/auth/me'),
+
+  getOverview: () => adminFetch<{ metrics: OverviewMetrics }>('/api/admin/overview'),
+
+  getListings: (params: { status?: string; college_code?: string; q?: string } = {}) => {
+    const sp = new URLSearchParams();
+    sp.set('limit', '50');
+    if (params.status) sp.set('status', params.status);
+    if (params.college_code) sp.set('college_code', params.college_code);
+    if (params.q && params.q.trim()) sp.set('q', params.q.trim());
+    return adminFetch<{ count: number; listings: AdminListingRow[] }>(
+      `/api/admin/listings?${sp.toString()}`
+    );
+  },
+
+  getChatThread: (roomId: string) =>
+    adminFetch<ThreadDetail>(`/api/admin/chat-rooms/${roomId}/thread`),
 
   getFlaggedListings: () =>
     adminFetch<{ count: number; listings: FlaggedListing[] }>('/api/admin/flagged-listings?limit=50'),

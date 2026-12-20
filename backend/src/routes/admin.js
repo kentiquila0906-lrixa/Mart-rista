@@ -15,6 +15,116 @@ async function writeAuditLog({ adminId, actionType, targetType, targetId = null,
   );
 }
 
+router.get('/overview', async (_req, res, next) => {
+  try {
+    const result = await query(`
+      SELECT
+        (SELECT COUNT(*)::int FROM users WHERE role = 'student') AS total_students,
+        (SELECT COUNT(*)::int FROM listings WHERE status = 'available') AS active_listings,
+        (SELECT COUNT(*)::int FROM listings WHERE status = 'flagged' OR anomaly_score >= 0.40) AS flagged_listings,
+        (SELECT COUNT(*)::int FROM messages WHERE safety_flagged = TRUE) AS safety_flagged_messages,
+        (SELECT COUNT(*)::int FROM transactions WHERE status = 'completed') AS completed_meetups
+    `);
+    return res.json({ metrics: result.rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/listings', async (req, res, next) => {
+  try {
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 30));
+    const offset = Math.max(0, Number(req.query.offset) || 0);
+    const { status, college_code, q } = req.query;
+    const conditions = [];
+    const params = [];
+
+    if (status && ['available', 'reserved', 'sold', 'flagged'].includes(String(status))) {
+      params.push(String(status));
+      conditions.push(`l.status = $${params.length}`);
+    }
+    if (college_code && ['CEAC', 'CAS', 'CBGA', 'CED', 'CHS'].includes(String(college_code))) {
+      params.push(String(college_code));
+      conditions.push(`col.college_code = $${params.length}`);
+    }
+    if (q && String(q).trim()) {
+      params.push(`%${String(q).trim()}%`);
+      conditions.push(`(l.title ILIKE $${params.length} OR u.full_name ILIKE $${params.length})`);
+    }
+
+    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    params.push(limit, offset);
+
+    const result = await query(
+      `SELECT l.listing_id,
+              l.title,
+              l.price::float AS price,
+              l.condition_tag,
+              l.image_url,
+              l.status,
+              l.anomaly_score::float AS anomaly_score,
+              l.anomaly_reason,
+              l.created_at,
+              u.full_name AS seller_name,
+              u.email AS seller_email,
+              c.course_code,
+              col.college_code
+       FROM listings l
+       JOIN users u ON l.seller_id = u.user_id
+       LEFT JOIN courses c ON l.course_id = c.course_id
+       LEFT JOIN colleges col ON c.college_id = col.college_id
+       ${whereSql}
+       ORDER BY l.created_at DESC
+       LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params
+    );
+    return res.json({ count: result.rows.length, listings: result.rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/chat-rooms/:roomId/thread', async (req, res, next) => {
+  try {
+    const roomIdCheck = z.string().uuid().safeParse(req.params.roomId);
+    if (!roomIdCheck.success) {
+      return res.status(400).json({ error: 'Invalid room_id UUID.' });
+    }
+
+    const roomRes = await query(
+      `SELECT cr.room_id, cr.listing_id, l.title AS listing_title, l.status AS listing_status,
+              buyer.full_name AS buyer_name, buyer.email AS buyer_email, cr.buyer_id,
+              seller.full_name AS seller_name, seller.email AS seller_email, cr.seller_id
+       FROM chat_rooms cr
+       JOIN listings l ON cr.listing_id = l.listing_id
+       JOIN users buyer ON cr.buyer_id = buyer.user_id
+       JOIN users seller ON cr.seller_id = seller.user_id
+       WHERE cr.room_id = $1`,
+      [roomIdCheck.data]
+    );
+    if (roomRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Chat room not found.' });
+    }
+
+    const msgRes = await query(
+      `SELECT m.message_id, m.sender_id, u.full_name AS sender_name,
+              CASE WHEN m.sender_id = cr.buyer_id THEN 'BUYER' ELSE 'SELLER' END AS sender_side,
+              m.content, m.safety_flagged, m.created_at
+       FROM messages m
+       JOIN chat_rooms cr ON m.room_id = cr.room_id
+       JOIN users u ON m.sender_id = u.user_id
+       WHERE m.room_id = $1
+       ORDER BY m.created_at ASC
+       LIMIT 100`,
+      [roomIdCheck.data]
+    );
+
+    return res.json({ room: roomRes.rows[0], messages: msgRes.rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/flagged-listings', async (req, res, next) => {
   try {
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));

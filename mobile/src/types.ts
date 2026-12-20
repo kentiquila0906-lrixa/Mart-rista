@@ -62,6 +62,9 @@ export interface ChatRoom {
   listing_status?: string;
   buyer_name?: string;
   seller_name?: string;
+  last_message?: string | null;
+  last_message_at?: string | null;
+  flagged_count?: number;
 }
 
 export interface ChatMessage {

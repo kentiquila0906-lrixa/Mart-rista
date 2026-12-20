@@ -31,6 +31,7 @@ async function main() {
       await runSqlFile('001_initial_schema.sql');
       await runSqlFile('003_auth_otp_and_rls.sql');
       await runSqlFile('004_admin_password_auth.sql');
+      await runSqlFile('005_moderation_views.sql');
     }
     if (mode === 'seed' || mode === 'all') {
       await runSqlFile('002_seed_ndmu.sql');

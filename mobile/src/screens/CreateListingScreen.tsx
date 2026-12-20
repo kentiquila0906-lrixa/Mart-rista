@@ -57,6 +57,23 @@ export const CreateListingScreen: React.FC<Props> = ({ authToken, isOffline, onC
     }
   };
 
+  const takePhoto = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Camera permission needed', 'Please allow camera access to snap a photo of your item.');
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets[0]?.uri) {
+      setLocalImageUri(result.assets[0].uri);
+    }
+  };
+
   const handleSubmit = async () => {
     if (isOffline) {
       Alert.alert('Offline', 'Reconnect to the network before posting a new listing.');
@@ -179,11 +196,16 @@ export const CreateListingScreen: React.FC<Props> = ({ authToken, isOffline, onC
       </View>
 
       <Text style={styles.label}>Item Photo (Optional)</Text>
-      <Pressable onPress={pickPhoto} style={styles.photoBtn}>
-        <Text style={styles.photoBtnText}>
-          {localImageUri ? 'Change Selected Photo' : 'Pick Photo from Gallery'}
-        </Text>
-      </Pressable>
+      <View style={styles.photoRow}>
+        <Pressable onPress={takePhoto} style={[styles.photoBtn, { flex: 1 }]}>
+          <Text style={styles.photoBtnText}>Take Photo</Text>
+        </Pressable>
+        <Pressable onPress={pickPhoto} style={[styles.photoBtn, { flex: 1 }]}>
+          <Text style={styles.photoBtnText}>
+            {localImageUri ? 'Change Gallery' : 'Pick Gallery'}
+          </Text>
+        </Pressable>
+      </View>
       {localImageUri ? (
         <Image source={{ uri: localImageUri }} style={styles.preview} resizeMode="cover" />
       ) : null}
@@ -268,6 +290,10 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: NDMU_COLORS.white,
+  },
+  photoRow: {
+    flexDirection: 'row',
+    gap: 8,
   },
   photoBtn: {
     borderWidth: 1,

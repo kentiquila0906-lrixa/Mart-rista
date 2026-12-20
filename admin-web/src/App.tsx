@@ -4,6 +4,7 @@ import { AcademicRegistryPage } from './pages/AcademicRegistryPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AnomalyQueuePage } from './pages/AnomalyQueuePage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
+import { ListingsMonitorPage } from './pages/ListingsMonitorPage';
 import { UserGovernancePage } from './pages/UserGovernancePage';
 import { adminApi, AdminUser, clearAdminToken, getAdminToken } from './services/adminApi';
 
@@ -65,6 +66,7 @@ export const App: React.FC = () => {
       />
       <main className="main">
         {section === 'queue' && <AnomalyQueuePage />}
+        {section === 'listings' && <ListingsMonitorPage />}
         {section === 'users' && <UserGovernancePage />}
         {section === 'registry' && <AcademicRegistryPage />}
         {section === 'audit' && <AuditLogsPage />}

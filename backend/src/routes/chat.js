@@ -26,13 +26,28 @@ router.get('/rooms', async (req, res, next) => {
               l.image_url AS listing_image_url,
               l.status AS listing_status,
               buyer.full_name AS buyer_name,
-              seller.full_name AS seller_name
+              seller.full_name AS seller_name,
+              lm.content AS last_message,
+              lm.created_at AS last_message_at,
+              COALESCE(fc.flagged_count, 0)::int AS flagged_count
        FROM chat_rooms cr
        JOIN listings l ON cr.listing_id = l.listing_id
        JOIN users buyer ON cr.buyer_id = buyer.user_id
        JOIN users seller ON cr.seller_id = seller.user_id
+       LEFT JOIN LATERAL (
+         SELECT content, created_at
+         FROM messages
+         WHERE room_id = cr.room_id
+         ORDER BY created_at DESC
+         LIMIT 1
+       ) lm ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT COUNT(*) AS flagged_count
+         FROM messages
+         WHERE room_id = cr.room_id AND safety_flagged = TRUE
+       ) fc ON TRUE
        WHERE cr.buyer_id = $1 OR cr.seller_id = $1
-       ORDER BY cr.created_at DESC`,
+       ORDER BY COALESCE(lm.created_at, cr.created_at) DESC`,
       [req.user.user_id]
     );
     return res.json({ rooms: result.rows });

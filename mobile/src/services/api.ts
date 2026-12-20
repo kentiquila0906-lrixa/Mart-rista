@@ -72,6 +72,8 @@ export const api = {
     params: {
       college_code?: CollegeCode;
       condition_tag?: ConditionTag;
+      seller_id?: string;
+      status?: 'available' | 'reserved' | 'sold' | 'flagged';
       limit?: number;
       offset?: number;
     },
@@ -82,12 +84,17 @@ export const api = {
     searchParams.set('offset', String(params.offset ?? 0));
     if (params.college_code) searchParams.set('college_code', params.college_code);
     if (params.condition_tag) searchParams.set('condition_tag', params.condition_tag);
+    if (params.seller_id) searchParams.set('seller_id', params.seller_id);
+    if (params.status) searchParams.set('status', params.status);
     return request<{ count: number; listings: ListingSummary[] }>(
       `/api/listings?${searchParams.toString()}`,
       {},
       token
     );
   },
+
+  deleteListing: (listingId: string, token: string) =>
+    request<{ deleted: boolean }>(`/api/listings/${listingId}`, { method: 'DELETE' }, token),
 
   getListingDetail: (listingId: string, token: string) =>
     request<{ listing: ListingDetail }>(`/api/listings/${listingId}`, {}, token),

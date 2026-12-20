@@ -1,10 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { ReasonModal } from '../components/ReasonModal';
 import { adminApi, AdminUser } from '../services/adminApi';
 
 export const UserGovernancePage: React.FC = () => {
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [modalTarget, setModalTarget] = useState<{
+    user: AdminUser;
+    nextStatus: 'active' | 'warned' | 'suspended';
+  } | null>(null);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -23,25 +29,26 @@ export const UserGovernancePage: React.FC = () => {
     loadUsers();
   }, [loadUsers]);
 
-  const handleStatusChange = async (
-    user: AdminUser,
-    nextStatus: 'active' | 'warned' | 'suspended'
-  ) => {
-    const reason = window.prompt(
-      `Audit reason for setting ${user.full_name} to "${nextStatus}":`,
-      nextStatus === 'active'
-        ? 'Account cleared by OSAS moderator'
-        : 'Repeated off-platform contact or listing policy violation'
-    );
-    if (!reason || reason.trim().length < 3) return;
-
+  const handleConfirmStatus = async (reason: string) => {
+    if (!modalTarget) return;
     try {
-      await adminApi.updateUserStatus(user.user_id, nextStatus, reason.trim());
+      await adminApi.updateUserStatus(modalTarget.user.user_id, modalTarget.nextStatus, reason);
+      setModalTarget(null);
       await loadUsers();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not update user status.');
     }
   };
+
+  const filtered = users.filter((u) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.full_name.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      (u.college_code || '').toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div>
@@ -58,6 +65,16 @@ export const UserGovernancePage: React.FC = () => {
       {error ? <div className="alert-error">{error}</div> : null}
 
       <div className="card">
+        <div className="form-row" style={{ marginBottom: 14 }}>
+          <input
+            className="input"
+            style={{ width: 320 }}
+            placeholder="Search by student name, email, or college..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
         {loading ? (
           <p className="muted">Loading NDMU user directory...</p>
         ) : (
@@ -74,7 +91,7 @@ export const UserGovernancePage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => (
+                {filtered.map((u) => (
                   <tr key={u.user_id}>
                     <td>
                       <strong>{u.full_name}</strong>
@@ -109,7 +126,7 @@ export const UserGovernancePage: React.FC = () => {
                             <button
                               type="button"
                               className="btn btn-primary"
-                              onClick={() => handleStatusChange(u, 'active')}
+                              onClick={() => setModalTarget({ user: u, nextStatus: 'active' })}
                             >
                               Reactivate
                             </button>
@@ -118,7 +135,7 @@ export const UserGovernancePage: React.FC = () => {
                             <button
                               type="button"
                               className="btn btn-warn"
-                              onClick={() => handleStatusChange(u, 'warned')}
+                              onClick={() => setModalTarget({ user: u, nextStatus: 'warned' })}
                             >
                               Warn
                             </button>
@@ -127,7 +144,7 @@ export const UserGovernancePage: React.FC = () => {
                             <button
                               type="button"
                               className="btn btn-danger"
-                              onClick={() => handleStatusChange(u, 'suspended')}
+                              onClick={() => setModalTarget({ user: u, nextStatus: 'suspended' })}
                             >
                               Suspend
                             </button>
@@ -142,6 +159,27 @@ export const UserGovernancePage: React.FC = () => {
           </div>
         )}
       </div>
+
+      <ReasonModal
+        open={Boolean(modalTarget)}
+        title={`Set ${modalTarget?.user.full_name || ''} to ${modalTarget?.nextStatus.toUpperCase() || ''}`}
+        description="This action updates account access immediately across REST and Socket.io and recalculates credibility."
+        defaultReason={
+          modalTarget?.nextStatus === 'active'
+            ? 'Account cleared by OSAS moderator'
+            : 'Repeated off-platform contact or listing policy violation'
+        }
+        confirmLabel={`Confirm ${modalTarget?.nextStatus || ''}`}
+        confirmTone={
+          modalTarget?.nextStatus === 'suspended'
+            ? 'danger'
+            : modalTarget?.nextStatus === 'warned'
+            ? 'warn'
+            : 'primary'
+        }
+        onCancel={() => setModalTarget(null)}
+        onConfirm={handleConfirmStatus}
+      />
     </div>
   );
 };
