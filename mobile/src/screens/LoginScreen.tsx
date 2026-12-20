@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BackButton } from '../components/BackButton';
 import { api } from '../services/api';
 import { NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
 import { College, DevUser } from '../types';
@@ -253,17 +254,15 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
         {/* STEP 2A: SIGN UP */}
         {step === 'signup' ? (
           <View style={styles.card}>
-            <Pressable
-              onPress={() => {
-                resetMessages();
-                setStep('welcome');
-              }}
-              style={styles.backRow}
-            >
-              <Text style={styles.backText}>← Back to Welcome</Text>
-            </Pressable>
-
-            <Text style={styles.heading}>Create Student Account</Text>
+            <View style={styles.titleRow}>
+              <BackButton
+                onPress={() => {
+                  resetMessages();
+                  setStep('welcome');
+                }}
+              />
+              <Text style={styles.heading}>Create Student Account</Text>
+            </View>
             <Text style={styles.sub}>
               Enter your NDMU student details. We'll automatically send a 6-digit OTP to verify your institutional email.
             </Text>
@@ -432,17 +431,15 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
         {/* STEP 2B: SIGN IN */}
         {step === 'signin' ? (
           <View style={styles.card}>
-            <Pressable
-              onPress={() => {
-                resetMessages();
-                setStep('welcome');
-              }}
-              style={styles.backRow}
-            >
-              <Text style={styles.backText}>← Back to Welcome</Text>
-            </Pressable>
-
-            <Text style={styles.heading}>Welcome Back</Text>
+            <View style={styles.titleRow}>
+              <BackButton
+                onPress={() => {
+                  resetMessages();
+                  setStep('welcome');
+                }}
+              />
+              <Text style={styles.heading}>Welcome Back</Text>
+            </View>
             <Text style={styles.sub}>
               Enter your registered @ndmu.edu.ph email to receive a 6-digit sign-in code.
             </Text>
@@ -498,7 +495,16 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
         {/* STEP 3: 6-DIGIT OTP VERIFICATION + 30s RESEND */}
         {step === 'otp' ? (
           <View style={styles.card}>
-            <Text style={styles.heading}>Verify Your NDMU Email</Text>
+            <View style={styles.titleRow}>
+              <BackButton
+                onPress={() => {
+                  resetMessages();
+                  setStep(authMode);
+                  setOtp('');
+                }}
+              />
+              <Text style={styles.heading}>Verify Your NDMU Email</Text>
+            </View>
             <Text style={styles.sub}>
               We sent a 6-digit code to <Text style={styles.bold}>{email}</Text>. Enter it below to continue.
             </Text>
@@ -611,8 +617,12 @@ const styles = StyleSheet.create({
     borderRadius: NDMU_RADIUS.md,
     padding: NDMU_SPACING.lg,
   },
-  backRow: { marginBottom: 10 },
-  backText: { color: NDMU_COLORS.primary, fontSize: 12, fontWeight: '700' },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 6,
+  },
   heading: { color: NDMU_COLORS.primary, fontSize: 18, fontWeight: '800' },
   sub: { color: NDMU_COLORS.textSecondary, fontSize: 12, marginTop: 4, lineHeight: 18 },
   bold: { fontWeight: '700', color: NDMU_COLORS.textPrimary },

@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Socket } from 'socket.io-client';
+import { BackButton } from '../components/BackButton';
 import { SafetyWarningBanner } from '../components/SafetyWarningBanner';
 import { api } from '../services/api';
 import { createChatSocket } from '../services/socket';
@@ -114,9 +115,7 @@ export const ChatScreen: React.FC<Props> = ({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={styles.chatHeader}>
-        <Pressable onPress={onBack}>
-          <Text style={styles.backLink}>← Back</Text>
-        </Pressable>
+        <BackButton onPress={onBack} />
         <View style={styles.headerMeta}>
           <Text style={styles.headerTitle} numberOfLines={1}>
             {listingTitle}

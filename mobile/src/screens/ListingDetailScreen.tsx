@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { BackButton } from '../components/BackButton';
 import { api } from '../services/api';
 import {
   MEETUP_ZONES,
@@ -167,9 +168,9 @@ export const ListingDetailScreen: React.FC<Props> = ({
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Pressable onPress={onBack} style={styles.backRow}>
-        <Text style={styles.backText}>← Back to Catalog</Text>
-      </Pressable>
+      <View style={styles.backRow}>
+        <BackButton onPress={onBack} />
+      </View>
 
       {listing.image_url ? (
         <Image source={{ uri: listing.image_url }} style={styles.heroImage} resizeMode="cover" />
