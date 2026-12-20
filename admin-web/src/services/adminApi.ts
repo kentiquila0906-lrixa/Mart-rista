@@ -33,6 +33,7 @@ export interface AdminListingRow {
   created_at: string;
   seller_name: string;
   seller_email: string;
+  subject_tag: string | null;
   course_code: string | null;
   college_code: string | null;
 }
@@ -97,7 +98,7 @@ export interface AdminUser {
   email: string;
   full_name: string;
   student_number: string | null;
-  role: 'student' | 'admin';
+  role: 'student' | 'moderator' | 'admin';
   program_course?: string | null;
   year_level?: string | null;
   verification_status?: 'verified' | 'pending_admin';

@@ -322,7 +322,7 @@ router.post('/admin-login', otpVerifyLimiter, async (req, res, next) => {
               u.account_status, u.password_hash, col.college_code
        FROM users u
        LEFT JOIN colleges col ON u.college_id = col.college_id
-       WHERE u.email = $1 AND u.role = 'admin'`,
+       WHERE u.email = $1 AND u.role IN ('admin', 'moderator')`,
       [email]
     );
 

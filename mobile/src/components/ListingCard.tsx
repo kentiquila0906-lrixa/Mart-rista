@@ -21,7 +21,7 @@ export const ListingCard: React.FC<Props> = React.memo(({ item, onPress }) => {
       ) : (
         <View style={[styles.placeholderBox, { backgroundColor: colors.primarySoft }]}>
           <Text style={[styles.placeholderCode, { color: colors.primary }]}>
-            {item.course_code || item.college_code || 'NDMU'}
+            {item.subject_tag || item.college_code || 'NDMU'}
           </Text>
           <Text style={[styles.placeholderSub, { color: colors.textSecondary }]}>
             NDMU Campus Item
@@ -36,10 +36,10 @@ export const ListingCard: React.FC<Props> = React.memo(({ item, onPress }) => {
               <Text style={styles.collegeBadgeText}>{item.college_code}</Text>
             </View>
           ) : null}
-          {item.course_code ? (
+          {item.subject_tag ? (
             <View style={[styles.courseBadge, { backgroundColor: colors.primarySoft }]}>
               <Text style={[styles.courseBadgeText, { color: colors.primary }]}>
-                {item.course_code}
+                {item.subject_tag}
               </Text>
             </View>
           ) : null}

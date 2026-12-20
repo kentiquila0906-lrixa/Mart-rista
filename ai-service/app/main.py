@@ -66,6 +66,7 @@ def embed_listing(payload: EmbedListingRequest) -> EmbedListingResponse:
                        l.price,
                        l.condition_tag,
                        l.status,
+                       l.subject_tag,
                        c.course_code
                 FROM listings l
                 LEFT JOIN courses c ON l.course_id = c.course_id
@@ -79,7 +80,7 @@ def embed_listing(payload: EmbedListingRequest) -> EmbedListingResponse:
 
             title = payload.title if payload.title is not None else row["title"]
             description = payload.description if payload.description is not None else row["description"]
-            course_code = payload.course_code if payload.course_code is not None else row["course_code"]
+            course_code = payload.course_code if payload.course_code is not None else (row["subject_tag"] or row["course_code"])
             price = float(payload.price if payload.price is not None else row["price"])
             condition_tag = payload.condition_tag if payload.condition_tag is not None else row["condition_tag"]
 
@@ -163,6 +164,7 @@ def semantic_search(payload: SearchRequest) -> SearchResponse:
                l.image_url,
                l.seller_id,
                u.credibility_score::float AS credibility_score,
+               l.subject_tag,
                c.course_code,
                col.college_code,
                ROUND((1 - (l.embedding_vector <=> %s::vector))::numeric, 4)::float AS similarity_score

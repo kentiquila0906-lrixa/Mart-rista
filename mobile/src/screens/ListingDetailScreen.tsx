@@ -188,7 +188,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
         ) : (
           <View style={[styles.heroPlaceholder, { backgroundColor: colors.primarySoft }]}>
             <Text style={[styles.heroCode, { color: colors.primary }]}>
-              {listing.course_code || listing.college_code || 'NDMU'}
+              {listing.subject_tag || listing.college_code || 'NDMU'}
             </Text>
             <Text style={[styles.heroSub, { color: colors.textSecondary }]}>
               Verified Campus Item
@@ -209,10 +209,10 @@ export const ListingDetailScreen: React.FC<Props> = ({
               <Text style={styles.greenBadgeText}>{listing.college_code}</Text>
             </View>
           ) : null}
-          {listing.course_code ? (
+          {listing.subject_tag ? (
             <View style={[styles.softBadge, { backgroundColor: colors.primarySoft }]}>
               <Text style={[styles.softBadgeText, { color: colors.textPrimary }]}>
-                {listing.course_code}
+                {listing.subject_tag}
               </Text>
             </View>
           ) : null}

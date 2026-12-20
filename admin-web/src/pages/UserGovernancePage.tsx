@@ -2,8 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ReasonModal } from '../components/ReasonModal';
 import { adminApi, AdminUser } from '../services/adminApi';
 
+type RoleTab = 'student' | 'moderator' | 'admin';
+
 export const UserGovernancePage: React.FC = () => {
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [roleTab, setRoleTab] = useState<RoleTab>('student');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +48,14 @@ export const UserGovernancePage: React.FC = () => {
     }
   };
 
+  const counts = {
+    admin: users.filter((u) => u.role === 'admin').length,
+    moderator: users.filter((u) => u.role === 'moderator').length,
+    student: users.filter((u) => u.role === 'student').length,
+  };
+
   const filtered = users.filter((u) => {
+    if (u.role !== roleTab) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -60,7 +70,7 @@ export const UserGovernancePage: React.FC = () => {
       <div className="page-header">
         <div>
           <h2>User Governance</h2>
-          <p>Manage @ndmu.edu.ph student accounts, credibility scores, and moderation sanctions.</p>
+          <p>Separate management for Admins, Moderators, and @ndmu.edu.ph Students.</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={loadUsers}>
           Refresh Users
@@ -69,12 +79,31 @@ export const UserGovernancePage: React.FC = () => {
 
       {error ? <div className="alert-error">{error}</div> : null}
 
+      <div className="chip-row">
+        {(
+          [
+            { key: 'admin', label: `ADMIN (${counts.admin})` },
+            { key: 'moderator', label: `MODERATORS (${counts.moderator})` },
+            { key: 'student', label: `STUDENTS (${counts.student})` },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            className={`chip ${roleTab === tab.key ? 'active' : ''}`}
+            onClick={() => setRoleTab(tab.key)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       <div className="card">
         <div className="form-row" style={{ marginBottom: 14 }}>
           <input
             className="input"
             style={{ width: 320 }}
-            placeholder="Search by student name, email, or college..."
+            placeholder={`Search ${roleTab}s by name, email, or college...`}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -82,12 +111,14 @@ export const UserGovernancePage: React.FC = () => {
 
         {loading ? (
           <p className="muted">Loading NDMU user directory...</p>
+        ) : filtered.length === 0 ? (
+          <p className="muted">No accounts in this category.</p>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Student / Moderator</th>
+                  <th>Name / Email</th>
                   <th>College</th>
                   <th>Role</th>
                   <th>Credibility</th>
@@ -101,11 +132,20 @@ export const UserGovernancePage: React.FC = () => {
                     <td>
                       <strong>{u.full_name}</strong>
                       <div className="muted">{u.email}</div>
+                      {u.program_course || u.year_level ? (
+                        <div className="muted">
+                          {[u.program_course, u.year_level].filter(Boolean).join(' • ')}
+                        </div>
+                      ) : null}
                     </td>
                     <td>
                       <span className="badge badge-green">{u.college_code || 'NDMU'}</span>
                     </td>
-                    <td>{u.role.toUpperCase()}</td>
+                    <td>
+                      <span className={`badge ${u.role === 'student' ? 'badge-green' : 'badge-gold'}`}>
+                        {u.role.toUpperCase()}
+                      </span>
+                    </td>
                     <td>
                       <span className="badge badge-gold">★ {u.credibility_score.toFixed(2)}</span>
                     </td>
@@ -127,8 +167,10 @@ export const UserGovernancePage: React.FC = () => {
                       </span>
                     </td>
                     <td>
-                      {u.role === 'admin' ? (
-                        <span className="muted">Moderator Account</span>
+                      {u.role !== 'student' ? (
+                        <span className="muted">
+                          {u.role === 'admin' ? 'System Admin' : 'OSAS Moderator'}
+                        </span>
                       ) : (
                         <div className="btn-row">
                           {u.verification_status === 'pending_admin' ? (

@@ -151,6 +151,7 @@ export const api = {
       price: number;
       condition_tag: ConditionTag;
       course_id?: string | null;
+      subject_tag?: string | null;
       image_url?: string | null;
     },
     token: string

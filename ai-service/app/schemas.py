@@ -50,6 +50,7 @@ class SearchListingItem(BaseModel):
     image_url: Optional[str] = None
     seller_id: UUID
     credibility_score: float
+    subject_tag: Optional[str] = None
     course_code: Optional[str] = None
     college_code: Optional[str] = None
     similarity_score: float

@@ -67,6 +67,7 @@ router.get('/listings', async (req, res, next) => {
               l.created_at,
               u.full_name AS seller_name,
               u.email AS seller_email,
+              l.subject_tag,
               c.course_code,
               col.college_code
        FROM listings l

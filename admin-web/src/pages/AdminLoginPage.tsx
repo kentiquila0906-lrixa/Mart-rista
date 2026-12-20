@@ -23,8 +23,8 @@ export const AdminLoginPage: React.FC<Props> = ({ onAuthenticated }) => {
     setError(null);
     try {
       const res = await adminApi.adminLogin(email.trim().toLowerCase(), password);
-      if (res.user.role !== 'admin') {
-        setError('Access denied: Admin privileges required.');
+      if (res.user.role !== 'admin' && res.user.role !== 'moderator') {
+        setError('Access denied: Admin or Moderator privileges required.');
         return;
       }
       setAdminToken(res.token);
@@ -71,8 +71,8 @@ export const AdminLoginPage: React.FC<Props> = ({ onAuthenticated }) => {
     setError(null);
     try {
       const res = await adminApi.verifyOtp(email.trim().toLowerCase(), cleanedOtp);
-      if (res.user.role !== 'admin') {
-        setError('Access denied: This account does not have OSAS Admin moderator privileges.');
+      if (res.user.role !== 'admin' && res.user.role !== 'moderator') {
+        setError('Access denied: This account does not have OSAS Admin/Moderator privileges.');
         return;
       }
       setAdminToken(res.token);

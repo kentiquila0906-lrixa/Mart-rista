@@ -16,6 +16,7 @@ const createListingSchema = z.object({
   price: z.number().min(0).max(500000),
   condition_tag: z.enum(CONDITION_TAGS),
   course_id: z.string().uuid().nullable().optional(),
+  subject_tag: z.string().trim().max(60).nullable().optional(),
   image_url: z
     .string()
     .trim()
@@ -83,6 +84,7 @@ router.get('/', async (req, res, next) => {
               l.image_url,
               l.seller_id,
               u.credibility_score::float AS credibility_score,
+              l.subject_tag,
               c.course_code,
               col.college_code,
               l.status,
@@ -128,6 +130,7 @@ router.get('/:id', async (req, res, next) => {
       `SELECT l.listing_id,
               l.seller_id,
               l.course_id,
+              l.subject_tag,
               l.title,
               l.description,
               l.price::float AS price,
@@ -166,14 +169,22 @@ router.post('/', aiEmbedLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'Validation failed.', details: parsed.error.flatten() });
     }
 
-    const { title, description, price, condition_tag, course_id = null, image_url = null } = parsed.data;
+    const {
+      title,
+      description,
+      price,
+      condition_tag,
+      course_id = null,
+      subject_tag = null,
+      image_url = null,
+    } = parsed.data;
 
     const insertRes = await query(
-      `INSERT INTO listings (seller_id, course_id, title, description, price, condition_tag, image_url)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING listing_id, seller_id, course_id, title, description,
+      `INSERT INTO listings (seller_id, course_id, subject_tag, title, description, price, condition_tag, image_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING listing_id, seller_id, course_id, subject_tag, title, description,
                  price::float AS price, condition_tag, image_url, status, created_at`,
-      [req.user.user_id, course_id, title, description, price, condition_tag, image_url]
+      [req.user.user_id, course_id, subject_tag || null, title, description, price, condition_tag, image_url]
     );
 
     const listing = insertRes.rows[0];
@@ -222,7 +233,7 @@ router.patch('/:id', aiEmbedLimiter, async (req, res, next) => {
       return res.status(403).json({ error: 'You can only edit your own listings.' });
     }
 
-    const allowedFields = ['title', 'description', 'price', 'condition_tag', 'course_id', 'image_url'];
+    const allowedFields = ['title', 'description', 'price', 'condition_tag', 'course_id', 'subject_tag', 'image_url'];
     const updates = [];
     const params = [];
 

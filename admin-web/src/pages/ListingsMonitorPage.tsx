@@ -132,10 +132,10 @@ export const ListingsMonitorPage: React.FC = () => {
                       </div>
                     </td>
                     <td>
-                      <span className="badge badge-green">{item.college_code || 'COMMUNITY'}</span>
-                      {item.course_code ? (
+                      <span className="badge badge-green">{item.college_code || 'NDMU'}</span>
+                      {item.subject_tag ? (
                         <div className="muted" style={{ marginTop: 2 }}>
-                          {item.course_code}
+                          {item.subject_tag}
                         </div>
                       ) : null}
                     </td>

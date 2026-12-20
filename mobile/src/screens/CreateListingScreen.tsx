@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -15,7 +15,7 @@ import { api } from '../services/api';
 import { compressAndUploadImage } from '../services/cloudinary';
 import { CONDITION_TAGS, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
 import { useTheme } from '../theme/ThemeContext';
-import { ConditionTag, Course } from '../types';
+import { ConditionTag } from '../types';
 
 interface Props {
   authToken: string;
@@ -35,17 +35,10 @@ export const CreateListingScreen: React.FC<Props> = ({
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [conditionTag, setConditionTag] = useState<ConditionTag>('Good');
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const [subjectMode, setSubjectMode] = useState<'none' | 'community' | 'custom'>('none');
+  const [customSubject, setCustomSubject] = useState('');
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    api
-      .getCourses()
-      .then((res) => setCourses(res.courses))
-      .catch(() => {});
-  }, []);
 
   const pickPhoto = async (withCrop = false) => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -105,13 +98,20 @@ export const CreateListingScreen: React.FC<Props> = ({
         imageUrl = await compressAndUploadImage(localImageUri, authToken);
       }
 
+      const resolvedSubject =
+        subjectMode === 'community'
+          ? 'Community'
+          : subjectMode === 'custom'
+          ? customSubject.trim() || null
+          : null;
+
       const res = await api.createListing(
         {
           title: title.trim(),
           description: description.trim(),
           price: numericPrice,
           condition_tag: conditionTag,
-          course_id: selectedCourseId,
+          subject_tag: resolvedSubject,
           image_url: imageUrl,
         },
         authToken
@@ -126,7 +126,8 @@ export const CreateListingScreen: React.FC<Props> = ({
       setDescription('');
       setPrice('');
       setLocalImageUri(null);
-      setSelectedCourseId(null);
+      setSubjectMode('none');
+      setCustomSubject('');
       onCreated();
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Could not post listing.', 'error');
@@ -213,33 +214,20 @@ export const CreateListingScreen: React.FC<Props> = ({
         })}
       </View>
 
-      <Text style={[styles.label, { color: colors.textPrimary }]}>Optional NDMU Course Code</Text>
+      <Text style={[styles.label, { color: colors.textPrimary }]}>Subject</Text>
       <View style={styles.chipWrap}>
-        <Pressable
-          onPress={() => setSelectedCourseId(null)}
-          style={[
-            styles.chip,
-            {
-              backgroundColor: selectedCourseId === null ? colors.primary : colors.surface,
-              borderColor: selectedCourseId === null ? colors.primary : colors.border,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.chipText,
-              { color: selectedCourseId === null ? '#FFFFFF' : colors.textPrimary },
-            ]}
-          >
-            None
-          </Text>
-        </Pressable>
-        {courses.slice(0, 12).map((c) => {
-          const active = selectedCourseId === c.course_id;
+        {(
+          [
+            { key: 'none', label: 'None' },
+            { key: 'community', label: 'Community' },
+            { key: 'custom', label: 'Custom' },
+          ] as const
+        ).map((opt) => {
+          const active = subjectMode === opt.key;
           return (
             <Pressable
-              key={c.course_id}
-              onPress={() => setSelectedCourseId(active ? null : c.course_id)}
+              key={opt.key}
+              onPress={() => setSubjectMode(opt.key)}
               style={[
                 styles.chip,
                 {
@@ -254,12 +242,30 @@ export const CreateListingScreen: React.FC<Props> = ({
                   { color: active ? '#FFFFFF' : colors.textPrimary },
                 ]}
               >
-                {c.course_code}
+                {opt.label}
               </Text>
             </Pressable>
           );
         })}
       </View>
+      {subjectMode === 'custom' ? (
+        <TextInput
+          value={customSubject}
+          onChangeText={setCustomSubject}
+          placeholder="Enter subject code or topic (e.g. IT 301, Anatomy, NSTP)"
+          placeholderTextColor={colors.textMuted}
+          maxLength={60}
+          style={[
+            styles.input,
+            {
+              marginTop: 8,
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+            },
+          ]}
+        />
+      ) : null}
 
       <Text style={[styles.label, { color: colors.textPrimary }]}>Item Photo (Optional)</Text>
       <View style={styles.photoRow}>
