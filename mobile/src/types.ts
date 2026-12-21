@@ -1,6 +1,6 @@
 export type CollegeCode = 'CEAC' | 'CAS' | 'CBGA' | 'CED' | 'CHS';
 export type ConditionTag = 'Brand New' | 'Like New' | 'Good' | 'Fair';
-export type MeetupZone = 'Library Lobby' | 'Main Gate Guardhouse' | 'Student Center';
+export type MeetupZone = string;
 export type PaymentMode = 'Cash on Meetup' | 'QR Ph';
 
 export interface College {

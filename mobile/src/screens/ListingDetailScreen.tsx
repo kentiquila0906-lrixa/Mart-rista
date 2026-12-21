@@ -61,7 +61,9 @@ export const ListingDetailScreen: React.FC<Props> = ({
   const [listing, setListing] = useState<ListingDetail | null>(null);
   const [activeTx, setActiveTx] = useState<Transaction | null>(null);
   const [loading, setLoading] = useState(true);
-  const [meetupZone, setMeetupZone] = useState<MeetupZone>('Library Lobby');
+  const [meetupZone, setMeetupZone] = useState<MeetupZone>('Main Gate - Alunan Ave');
+  const [isCustomZone, setIsCustomZone] = useState(false);
+  const [customZoneText, setCustomZoneText] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash on Meetup');
   const [ratingScore, setRatingScore] = useState<number>(5);
   const [ratingComment, setRatingComment] = useState('');
@@ -129,19 +131,24 @@ export const ListingDetailScreen: React.FC<Props> = ({
 
   const handleScheduleMeetup = async () => {
     if (!listing || isOffline) return;
+    const resolvedZone = isCustomZone ? customZoneText.trim() : meetupZone;
+    if (resolvedZone.length < 3) {
+      onNotify('Enter a specific NDMU on-campus meetup location (at least 3 characters).', 'error');
+      return;
+    }
     setBusy(true);
     try {
       const res = await api.createTransaction(
         {
           listing_id: listing.listing_id,
-          meetup_zone: meetupZone,
+          meetup_zone: resolvedZone,
           payment_mode: paymentMode,
         },
         authToken
       );
       setActiveTx(res.transaction);
       await loadData();
-      onNotify(`Meetup reserved at ${meetupZone} (${paymentMode}).`, 'success');
+      onNotify(`Meetup scheduled at ${resolvedZone} (${paymentMode}).`, 'success');
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Could not schedule meetup.', 'error');
     } finally {
@@ -453,15 +460,18 @@ export const ListingDetailScreen: React.FC<Props> = ({
         {!activeTx && !isSeller && listing.status === 'available' ? (
           <>
             <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>
-              Sanctioned NDMU Meetup Zone
+              Official NDMU Campus Meetup Location
             </Text>
             <View style={styles.chipWrap}>
               {MEETUP_ZONES.map((zone) => {
-                const active = meetupZone === zone;
+                const active = !isCustomZone && meetupZone === zone;
                 return (
                   <Pressable
                     key={zone}
-                    onPress={() => setMeetupZone(zone)}
+                    onPress={() => {
+                      setIsCustomZone(false);
+                      setMeetupZone(zone);
+                    }}
                     style={[
                       styles.chip,
                       {
@@ -481,7 +491,52 @@ export const ListingDetailScreen: React.FC<Props> = ({
                   </Pressable>
                 );
               })}
+              <Pressable
+                onPress={() => setIsCustomZone(true)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: isCustomZone ? colors.goldSoft : colors.background,
+                    borderColor: isCustomZone ? colors.gold : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: isCustomZone ? colors.gold : colors.textPrimary },
+                  ]}
+                >
+                  Custom (On-Campus)
+                </Text>
+              </Pressable>
             </View>
+            {isCustomZone ? (
+              <View style={{ marginTop: 8 }}>
+                <TextInput
+                  value={customZoneText}
+                  onChangeText={setCustomZoneText}
+                  onFocus={() =>
+                    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120)
+                  }
+                  placeholder="Enter NDMU on-campus location (e.g. CEAC Lobby)"
+                  placeholderTextColor={colors.textMuted}
+                  maxLength={100}
+                  style={[
+                    styles.commentInput,
+                    {
+                      marginTop: 0,
+                      backgroundColor: colors.background,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                    },
+                  ]}
+                />
+                <Text style={{ fontSize: 11, color: colors.gold, marginTop: 4, fontWeight: '600' }}>
+                  Strictly limited to NDMU school campus premises only.
+                </Text>
+              </View>
+            ) : null}
 
             <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Payment Mode</Text>
             <View style={styles.chipWrap}>

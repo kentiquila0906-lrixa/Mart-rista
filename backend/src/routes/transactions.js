@@ -5,13 +5,27 @@ const { recalculateCredibility } = require('../services/aiClient');
 
 const router = express.Router();
 
-// Strictly sanctioned NDMU meetup zones & zero-commission payment modes
-const MEETUP_ZONES = ['Library Lobby', 'Main Gate Guardhouse', 'Student Center'];
+// Strictly sanctioned NDMU on-campus meetup zones & zero-commission payment modes
+const MEETUP_ZONES = [
+  'Main Gate - Alunan Ave',
+  'Doherty Gate - Alunan Ave',
+  'Pantua Gate - Pantua',
+  'CBGA Canteen',
+  'Creegan Canteen',
+  'Main Canteen',
+  'SMC Hall',
+  'BRC Hall',
+  'Gymnasium',
+];
 const PAYMENT_MODES = ['Cash on Meetup', 'QR Ph'];
 
 const createTransactionSchema = z.object({
   listing_id: z.string().uuid(),
-  meetup_zone: z.enum(MEETUP_ZONES),
+  meetup_zone: z
+    .string()
+    .trim()
+    .min(3, 'Enter a valid NDMU on-campus meetup location (at least 3 characters).')
+    .max(100, 'Meetup location must be 100 characters or fewer.'),
   payment_mode: z.enum(PAYMENT_MODES),
 });
 

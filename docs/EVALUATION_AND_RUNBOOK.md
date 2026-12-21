@@ -37,7 +37,7 @@ Measured live against Neon Serverless PostgreSQL (Singapore region), FastAPI AI 
 | **Neon Row-Level Security (RLS)** | Enabled on `listings`, `chat_rooms`, `messages`, and `transactions` (`003_auth_otp_and_rls.sql`) | Verified (`relrowsecurity = true`) |
 | **AI Privacy & Anomaly Screening** | Zero student PII sent to Gemini; `gemini-3.5-flash-lite` flags prohibited/counterfeit/cheating listings (`>= 0.70`) | Verified (`1.00` on leaked exam test) |
 | **Listing-Bound Chat Safety** | Rooms anchored to `listing_id`; automated regex detects phone numbers, social handles, and external URLs, emitting soft `safety_warning` | Verified live over Socket.io |
-| **Zero-Commission Settlement** | Sanctioned NDMU zones (`Library Lobby`, `Main Gate Guardhouse`, `Student Center`), `Cash on Meetup` / `QR Ph`, dual confirmation (`buyer_confirmed` & `seller_confirmed`) | Verified live E2E |
+| **Zero-Commission Settlement** | Official NDMU campus zones (`Main Gate - Alunan Ave`, `Doherty Gate - Alunan Ave`, `Pantua Gate - Pantua`, `CBGA Canteen`, `Creegan Canteen`, `Main Canteen`, `SMC Hall`, `BRC Hall`, `Gymnasium`, or custom on-campus), `Cash on Meetup` / `QR Ph`, dual confirmation (`buyer_confirmed` & `seller_confirmed`) | Verified live E2E |
 
 ---
 

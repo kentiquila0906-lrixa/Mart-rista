@@ -37,7 +37,7 @@ const SLIDES: {
     icon: 'shield-checkmark-outline',
     badge: '4 of 4 • Meetups & Activity',
     title: '0% Commission On-Campus Handoffs',
-    body: 'Meet safely at Library Lobby, Main Gate Guardhouse, or Student Center using Cash on Meetup or QR Ph. Track your listings, meetups, and NDMU Credibility Score in the Activity tab.',
+    body: 'Meet safely at official NDMU campus locations (Alunan/Pantua Gates, Canteens, SMC/BRC Halls, Gymnasium, or a custom on-campus spot) using Cash on Meetup or QR Ph. Track your listings, transactions, and NDMU Credibility Score in the User tab.',
   },
 ];
 

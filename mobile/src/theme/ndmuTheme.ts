@@ -46,8 +46,14 @@ export const NDMU_RADIUS = {
 export const NDMU_COLLEGES = ['CEAC', 'CAS', 'CBGA', 'CED', 'CHS'] as const;
 export const CONDITION_TAGS = ['Brand New', 'Like New', 'Good', 'Fair'] as const;
 export const MEETUP_ZONES = [
-  'Library Lobby',
-  'Main Gate Guardhouse',
-  'Student Center',
+  'Main Gate - Alunan Ave',
+  'Doherty Gate - Alunan Ave',
+  'Pantua Gate - Pantua',
+  'CBGA Canteen',
+  'Creegan Canteen',
+  'Main Canteen',
+  'SMC Hall',
+  'BRC Hall',
+  'Gymnasium',
 ] as const;
 export const PAYMENT_MODES = ['Cash on Meetup', 'QR Ph'] as const;
