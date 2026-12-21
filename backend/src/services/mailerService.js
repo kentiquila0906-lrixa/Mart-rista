@@ -58,12 +58,44 @@ function getTransporter() {
 }
 
 async function verifySmtpConnection() {
-  if ((process.env.BREVO_API_KEY || '').trim()) {
+  if ((process.env.GMAIL_WEBHOOK_URL || '').trim() || (process.env.BREVO_API_KEY || '').trim()) {
     return true;
   }
   const transporter = getTransporter();
   await transporter.verify();
   return true;
+}
+
+async function sendViaGmailWebhook({ toEmail, subject, text, html }) {
+  const webhookUrl = (process.env.GMAIL_WEBHOOK_URL || '').trim();
+  const webhookSecret = (process.env.GMAIL_WEBHOOK_SECRET || '').trim();
+
+  const res = await fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    redirect: 'follow',
+    body: JSON.stringify({
+      secret: webhookSecret,
+      to: toEmail,
+      subject,
+      text,
+      html,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const rawText = await res.text();
+  let parsed = null;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    parsed = null;
+  }
+
+  if (!res.ok || (parsed && parsed.ok === false)) {
+    const detail = (parsed && parsed.error) || `HTTP ${res.status}`;
+    throw new Error(`Gmail webhook delivery failed: ${detail}`);
+  }
 }
 
 async function sendViaBrevo({ toEmail, subject, text, html }) {
@@ -101,13 +133,19 @@ async function sendViaBrevo({ toEmail, subject, text, html }) {
 async function sendOtpEmail({ toEmail, otpCode }) {
   const { subject, text, html } = buildOtpEmailContent(otpCode);
 
-  // Prefer Brevo HTTPS API (port 443) so Render Free Tier never blocks OTP dispatch
+  // 1. Prefer Google Apps Script HTTPS webhook if configured (uses Gmail over port 443)
+  if ((process.env.GMAIL_WEBHOOK_URL || '').trim()) {
+    await sendViaGmailWebhook({ toEmail, subject, text, html });
+    return;
+  }
+
+  // 2. Next prefer Brevo HTTPS API (port 443)
   if ((process.env.BREVO_API_KEY || '').trim()) {
     await sendViaBrevo({ toEmail, subject, text, html });
     return;
   }
 
-  // Fallback to local SMTP (e.g. localhost development) with strict timeouts
+  // 3. Fallback to local SMTP (e.g. localhost development) with strict timeouts
   const transporter = getTransporter();
   const fromAddress = `"Mart-rista NDMU" <${process.env.SMTP_USER}>`;
 
