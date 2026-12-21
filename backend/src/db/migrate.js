@@ -36,6 +36,7 @@ async function main() {
       await runSqlFile('007_student_passwords_and_verification.sql');
       await runSqlFile('008_chat_social_features.sql');
       await runSqlFile('009_roles_and_subject_tags.sql');
+      await runSqlFile('010_listing_dept_qty_and_soft_remove.sql');
     }
     if (mode === 'seed' || mode === 'all') {
       await runSqlFile('002_seed_ndmu.sql');

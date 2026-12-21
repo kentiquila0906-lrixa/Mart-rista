@@ -48,6 +48,11 @@ export const ListingCard: React.FC<Props> = React.memo(({ item, onPress }) => {
               {item.condition_tag}
             </Text>
           </View>
+          <View style={[styles.conditionBadge, { backgroundColor: colors.background }]}>
+            <Text style={[styles.conditionText, { color: colors.textSecondary }]}>
+              Qty: {item.quantity ?? 1}
+            </Text>
+          </View>
         </View>
 
         <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={2}>
@@ -56,7 +61,7 @@ export const ListingCard: React.FC<Props> = React.memo(({ item, onPress }) => {
 
         <View style={styles.footerRow}>
           <Text style={[styles.price, { color: colors.primary }]}>
-            PHP {Number(item.price).toFixed(2)}
+            {Number(item.price).toFixed(2)} PHP
           </Text>
           <View
             style={[

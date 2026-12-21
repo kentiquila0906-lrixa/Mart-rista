@@ -14,7 +14,9 @@ const createListingSchema = z.object({
   title: z.string().trim().min(3).max(200),
   description: z.string().trim().min(5).max(4000),
   price: z.number().min(0).max(500000),
+  quantity: z.coerce.number().int().min(1).max(999).default(1),
   condition_tag: z.enum(CONDITION_TAGS),
+  college_id: z.string().uuid().nullable().optional(),
   course_id: z.string().uuid().nullable().optional(),
   subject_tag: z.string().trim().max(60).nullable().optional(),
   image_url: z
@@ -80,11 +82,13 @@ router.get('/', async (req, res, next) => {
       `SELECT l.listing_id,
               l.title,
               l.price::float AS price,
+              l.quantity,
               l.condition_tag,
               l.image_url,
               l.seller_id,
               u.credibility_score::float AS credibility_score,
               l.subject_tag,
+              COALESCE(l.college_id, c.college_id) AS college_id,
               c.course_code,
               col.college_code,
               l.status,
@@ -92,7 +96,7 @@ router.get('/', async (req, res, next) => {
        FROM listings l
        JOIN users u ON l.seller_id = u.user_id
        LEFT JOIN courses c ON l.course_id = c.course_id
-       LEFT JOIN colleges col ON c.college_id = col.college_id
+       LEFT JOIN colleges col ON COALESCE(l.college_id, c.college_id) = col.college_id
        WHERE ${conditions.join(' AND ')}
        ORDER BY l.created_at DESC
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
@@ -119,6 +123,67 @@ router.post('/upload-signature', (_req, res, next) => {
   }
 });
 
+// Public student profile (STRICTLY excludes email, To Pay, and Completed Orders)
+router.get('/users/:userId/profile', async (req, res, next) => {
+  try {
+    const idCheck = z.string().uuid().safeParse(req.params.userId);
+    if (!idCheck.success) {
+      return res.status(400).json({ error: 'Invalid user_id UUID.' });
+    }
+
+    const userRes = await query(
+      `SELECT u.user_id,
+              u.full_name,
+              u.program_course,
+              u.year_level,
+              u.credibility_score::float AS credibility_score,
+              u.created_at,
+              col.college_code,
+              col.college_name
+       FROM users u
+       LEFT JOIN colleges col ON u.college_id = col.college_id
+       WHERE u.user_id = $1 AND u.account_status <> 'suspended'`,
+      [idCheck.data]
+    );
+
+    if (userRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Student profile not found.' });
+    }
+
+    const listingsRes = await query(
+      `SELECT l.listing_id,
+              l.title,
+              l.price::float AS price,
+              l.quantity,
+              l.condition_tag,
+              l.image_url,
+              l.seller_id,
+              u.credibility_score::float AS credibility_score,
+              l.subject_tag,
+              COALESCE(l.college_id, c.college_id) AS college_id,
+              c.course_code,
+              col.college_code,
+              l.status,
+              l.created_at
+       FROM listings l
+       JOIN users u ON l.seller_id = u.user_id
+       LEFT JOIN courses c ON l.course_id = c.course_id
+       LEFT JOIN colleges col ON COALESCE(l.college_id, c.college_id) = col.college_id
+       WHERE l.seller_id = $1 AND l.status = 'available'
+       ORDER BY l.created_at DESC
+       LIMIT 30`,
+      [idCheck.data]
+    );
+
+    return res.json({
+      profile: userRes.rows[0],
+      listings: listingsRes.rows,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/:id', async (req, res, next) => {
   try {
     const idCheck = z.string().uuid().safeParse(req.params.id);
@@ -129,11 +194,13 @@ router.get('/:id', async (req, res, next) => {
     const result = await query(
       `SELECT l.listing_id,
               l.seller_id,
+              COALESCE(l.college_id, c.college_id) AS college_id,
               l.course_id,
               l.subject_tag,
               l.title,
               l.description,
               l.price::float AS price,
+              l.quantity,
               l.condition_tag,
               l.image_url,
               l.status,
@@ -147,7 +214,7 @@ router.get('/:id', async (req, res, next) => {
        FROM listings l
        JOIN users u ON l.seller_id = u.user_id
        LEFT JOIN courses c ON l.course_id = c.course_id
-       LEFT JOIN colleges col ON c.college_id = col.college_id
+       LEFT JOIN colleges col ON COALESCE(l.college_id, c.college_id) = col.college_id
        WHERE l.listing_id = $1`,
       [idCheck.data]
     );
@@ -173,18 +240,31 @@ router.post('/', aiEmbedLimiter, async (req, res, next) => {
       title,
       description,
       price,
+      quantity = 1,
       condition_tag,
+      college_id = null,
       course_id = null,
       subject_tag = null,
       image_url = null,
     } = parsed.data;
 
     const insertRes = await query(
-      `INSERT INTO listings (seller_id, course_id, subject_tag, title, description, price, condition_tag, image_url)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING listing_id, seller_id, course_id, subject_tag, title, description,
-                 price::float AS price, condition_tag, image_url, status, created_at`,
-      [req.user.user_id, course_id, subject_tag || null, title, description, price, condition_tag, image_url]
+      `INSERT INTO listings (seller_id, college_id, course_id, subject_tag, title, description, price, quantity, condition_tag, image_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING listing_id, seller_id, college_id, course_id, subject_tag, title, description,
+                 price::float AS price, quantity, condition_tag, image_url, status, created_at`,
+      [
+        req.user.user_id,
+        college_id,
+        course_id,
+        subject_tag || null,
+        title,
+        description,
+        price,
+        quantity,
+        condition_tag,
+        image_url,
+      ]
     );
 
     const listing = insertRes.rows[0];
@@ -233,7 +313,17 @@ router.patch('/:id', aiEmbedLimiter, async (req, res, next) => {
       return res.status(403).json({ error: 'You can only edit your own listings.' });
     }
 
-    const allowedFields = ['title', 'description', 'price', 'condition_tag', 'course_id', 'subject_tag', 'image_url'];
+    const allowedFields = [
+      'title',
+      'description',
+      'price',
+      'quantity',
+      'condition_tag',
+      'college_id',
+      'course_id',
+      'subject_tag',
+      'image_url',
+    ];
     const updates = [];
     const params = [];
 
@@ -249,8 +339,8 @@ router.patch('/:id', aiEmbedLimiter, async (req, res, next) => {
       `UPDATE listings
        SET ${updates.join(', ')}
        WHERE listing_id = $${params.length}
-       RETURNING listing_id, seller_id, course_id, title, description,
-                 price::float AS price, condition_tag, image_url, status, updated_at`,
+       RETURNING listing_id, seller_id, college_id, course_id, subject_tag, title, description,
+                 price::float AS price, quantity, condition_tag, image_url, status, updated_at`,
       params
     );
 
@@ -300,8 +390,9 @@ router.delete('/:id', async (req, res, next) => {
       return res.status(403).json({ error: 'You can only delete your own listings.' });
     }
 
-    await query(`DELETE FROM listings WHERE listing_id = $1`, [idCheck.data]);
-    return res.json({ deleted: true, listing_id: idCheck.data });
+    // Soft-remove so the listing disappears from catalog while preserving chat history
+    await query(`UPDATE listings SET status = 'removed' WHERE listing_id = $1`, [idCheck.data]);
+    return res.json({ deleted: true, removed: true, listing_id: idCheck.data });
   } catch (err) {
     return next(err);
   }

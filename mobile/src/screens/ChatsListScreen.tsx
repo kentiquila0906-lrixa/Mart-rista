@@ -103,18 +103,29 @@ export const ChatsListScreen: React.FC<Props> = ({
           ]}
           onPress={() => onOpenChat(item, listingTitle)}
         >
-          {/* Listed ITEM photo as chat profile picture */}
-          {item.listing_image_url ? (
-            <Image
-              source={{ uri: item.listing_image_url }}
-              style={[styles.itemAvatar, { borderColor: colors.border }]}
-              resizeMode="cover"
-            />
-          ) : (
-            <View style={[styles.itemAvatarPlaceholder, { backgroundColor: colors.primarySoft }]}>
-              <Ionicons name="bag-handle-outline" size={20} color={colors.primary} />
-            </View>
-          )}
+          {/* Listed ITEM photo as chat profile picture with Sold/Bought/Unavailable indicator */}
+          <View style={styles.avatarWrap}>
+            {item.listing_image_url ? (
+              <Image
+                source={{ uri: item.listing_image_url }}
+                style={[styles.itemAvatar, { borderColor: colors.border }]}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={[styles.itemAvatarPlaceholder, { backgroundColor: colors.primarySoft }]}>
+                <Ionicons name="bag-handle-outline" size={20} color={colors.primary} />
+              </View>
+            )}
+            {item.is_bought ? (
+              <View style={[styles.statusDot, styles.statusDotBought, { borderColor: colors.surface }]}>
+                <Ionicons name="checkmark" size={11} color="#FFFFFF" />
+              </View>
+            ) : item.listing_status === 'removed' || item.listing_status === 'sold' ? (
+              <View style={[styles.statusDot, styles.statusDotUnavailable, { borderColor: colors.surface }]}>
+                <Text style={styles.statusDotExcl}>!</Text>
+              </View>
+            ) : null}
+          </View>
 
           <View style={{ flex: 1 }}>
             <View style={styles.topRow}>
@@ -235,6 +246,11 @@ const styles = StyleSheet.create({
     padding: NDMU_SPACING.md,
     marginBottom: NDMU_SPACING.sm,
   },
+  avatarWrap: {
+    position: 'relative',
+    width: 48,
+    height: 48,
+  },
   itemAvatar: {
     width: 48,
     height: 48,
@@ -247,6 +263,29 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  statusDot: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 19,
+    height: 19,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusDotBought: {
+    backgroundColor: '#16A34A',
+  },
+  statusDotUnavailable: {
+    backgroundColor: '#FACC15',
+  },
+  statusDotExcl: {
+    color: '#1E293B',
+    fontSize: 11,
+    fontWeight: '900',
+    lineHeight: 13,
   },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   headerLine: { flex: 1, fontSize: 13, fontWeight: '700' },

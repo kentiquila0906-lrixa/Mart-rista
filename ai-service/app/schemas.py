@@ -46,6 +46,7 @@ class SearchListingItem(BaseModel):
     listing_id: UUID
     title: str
     price: float
+    quantity: int = 1
     condition_tag: str
     image_url: Optional[str] = None
     seller_id: UUID

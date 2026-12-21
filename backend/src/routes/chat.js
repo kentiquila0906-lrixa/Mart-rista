@@ -26,6 +26,12 @@ router.get('/rooms', async (req, res, next) => {
               l.price::float AS listing_price,
               l.image_url AS listing_image_url,
               l.status AS listing_status,
+              EXISTS (
+                SELECT 1 FROM transactions t
+                WHERE t.listing_id = cr.listing_id
+                  AND t.buyer_id = cr.buyer_id
+                  AND t.status = 'completed'
+              ) AS is_bought,
               buyer.full_name AS buyer_name,
               seller.full_name AS seller_name,
               CASE WHEN cr.buyer_id = $1 THEN cr.seller_id ELSE cr.buyer_id END AS peer_id,
@@ -143,9 +149,18 @@ router.get('/rooms/:roomId/messages', async (req, res, next) => {
     }
 
     const roomRes = await query(
-      `SELECT room_id, buyer_id, seller_id, deleted_by_buyer_at, deleted_by_seller_at
-       FROM chat_rooms
-       WHERE room_id = $1`,
+      `SELECT cr.room_id, cr.listing_id, cr.buyer_id, cr.seller_id,
+              cr.deleted_by_buyer_at, cr.deleted_by_seller_at,
+              l.status AS listing_status,
+              EXISTS (
+                SELECT 1 FROM transactions t
+                WHERE t.listing_id = cr.listing_id
+                  AND t.buyer_id = cr.buyer_id
+                  AND t.status = 'completed'
+              ) AS is_bought
+       FROM chat_rooms cr
+       JOIN listings l ON cr.listing_id = l.listing_id
+       WHERE cr.room_id = $1`,
       [roomIdCheck.data]
     );
     if (roomRes.rows.length === 0) {
@@ -202,6 +217,8 @@ router.get('/rooms/:roomId/messages', async (req, res, next) => {
       count: msgRes.rows.length,
       limit,
       offset,
+      listing_status: room.listing_status,
+      is_bought: room.is_bought,
       is_blocked_by_me: blockRes.rows[0].is_blocked_by_me,
       is_blocked_by_peer: blockRes.rows[0].is_blocked_by_peer,
       messages: msgRes.rows.reverse(),

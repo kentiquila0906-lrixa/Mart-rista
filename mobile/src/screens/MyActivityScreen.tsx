@@ -18,6 +18,7 @@ interface Props {
   authToken: string;
   currentUser: DevUser;
   onOpenListing: (listingId: string) => void;
+  onEditListing?: (listingId: string) => void;
   onOpenSettings: () => void;
   onNotify: (message: string, tone?: ToastTone) => void;
 }
@@ -26,6 +27,7 @@ export const MyActivityScreen: React.FC<Props> = ({
   authToken,
   currentUser,
   onOpenListing,
+  onEditListing,
   onOpenSettings,
   onNotify,
 }) => {
@@ -219,10 +221,18 @@ export const MyActivityScreen: React.FC<Props> = ({
                   {item.title}
                 </Text>
                 <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
-                  PHP {Number(item.price).toFixed(2)} • {item.condition_tag} •{' '}
+                  {Number(item.price).toFixed(2)} PHP • Qty: {item.quantity ?? 1} • {item.condition_tag} •{' '}
                   {(item.status || 'available').toUpperCase()}
                 </Text>
               </Pressable>
+              {onEditListing && item.status !== 'sold' && item.status !== 'removed' ? (
+                <Pressable
+                  onPress={() => onEditListing(item.listing_id)}
+                  style={[styles.deleteBtn, { backgroundColor: colors.primarySoft, marginRight: 6 }]}
+                >
+                  <Ionicons name="create-outline" size={16} color={colors.primary} />
+                </Pressable>
+              ) : null}
               <Pressable
                 onPress={() => handleDeleteListing(item)}
                 style={[styles.deleteBtn, { backgroundColor: colors.dangerBg }]}

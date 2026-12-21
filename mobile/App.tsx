@@ -13,10 +13,11 @@ import { ListingDetailScreen } from './src/screens/ListingDetailScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { MyActivityScreen } from './src/screens/MyActivityScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
+import { UserProfileScreen } from './src/screens/UserProfileScreen';
 import { api } from './src/services/api';
 import { clearAuthToken, loadAuthToken, saveAuthToken } from './src/services/authStorage';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
-import { ChatRoom, DevUser } from './src/types';
+import { ChatRoom, DevUser, ListingDetail } from './src/types';
 
 type ActiveTab = 'catalog' | 'sell' | 'chats' | 'user';
 
@@ -35,6 +36,8 @@ const AppShell: React.FC = () => {
   const [showBriefing, setShowBriefing] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('catalog');
   const [selectedListingId, setSelectedListingId] = useState<string | null>(null);
+  const [editingListing, setEditingListing] = useState<ListingDetail | null>(null);
+  const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
   const [activeChat, setActiveChat] = useState<{ room: ChatRoom; title: string } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
@@ -102,6 +105,8 @@ const AppShell: React.FC = () => {
     setCurrentUser(null);
     setShowBriefing(false);
     setSelectedListingId(null);
+    setEditingListing(null);
+    setViewingProfileUserId(null);
     setActiveChat(null);
     setSettingsOpen(false);
     setTotalUnread(0);
@@ -109,6 +114,17 @@ const AppShell: React.FC = () => {
 
   const openChat = (room: ChatRoom, title: string) => {
     setActiveChat({ room, title });
+  };
+
+  const openEditListingById = async (listingId: string) => {
+    if (!authToken) return;
+    try {
+      const res = await api.getListingDetail(listingId, authToken);
+      setSelectedListingId(null);
+      setEditingListing(res.listing);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Could not load listing for editing.', 'error');
+    }
   };
 
   return (
@@ -127,7 +143,31 @@ const AppShell: React.FC = () => {
       ) : (
         <>
           <View style={[styles.content, { backgroundColor: colors.background }]}>
-            {activeChat ? (
+            {viewingProfileUserId ? (
+              <UserProfileScreen
+                userId={viewingProfileUserId}
+                authToken={authToken}
+                onBack={() => setViewingProfileUserId(null)}
+                onOpenListing={(id) => {
+                  setViewingProfileUserId(null);
+                  setActiveChat(null);
+                  setSelectedListingId(id);
+                }}
+                onNotify={showToast}
+              />
+            ) : editingListing ? (
+              <CreateListingScreen
+                authToken={authToken}
+                isOffline={isOffline}
+                editingListing={editingListing}
+                onCreated={() => {
+                  setEditingListing(null);
+                  setActiveTab('user');
+                }}
+                onCancelEdit={() => setEditingListing(null)}
+                onNotify={showToast}
+              />
+            ) : activeChat ? (
               <ChatScreen
                 room={activeChat.room}
                 listingTitle={activeChat.title}
@@ -137,6 +177,7 @@ const AppShell: React.FC = () => {
                   setActiveChat(null);
                   refreshUnread();
                 }}
+                onOpenUserProfile={(uid) => setViewingProfileUserId(uid)}
                 onNotify={showToast}
               />
             ) : settingsOpen ? (
@@ -155,6 +196,11 @@ const AppShell: React.FC = () => {
                 isOffline={isOffline}
                 onBack={() => setSelectedListingId(null)}
                 onOpenChat={openChat}
+                onOpenUserProfile={(uid) => setViewingProfileUserId(uid)}
+                onEditListing={(listing) => {
+                  setSelectedListingId(null);
+                  setEditingListing(listing);
+                }}
                 onNotify={showToast}
               />
             ) : activeTab === 'catalog' ? (
@@ -183,6 +229,7 @@ const AppShell: React.FC = () => {
                 authToken={authToken}
                 currentUser={currentUser}
                 onOpenListing={(id) => setSelectedListingId(id)}
+                onEditListing={openEditListingById}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onNotify={showToast}
               />
@@ -192,10 +239,10 @@ const AppShell: React.FC = () => {
           <ToastBanner
             toast={toast}
             onDismiss={dismissToast}
-            bottomOffset={activeChat || settingsOpen ? 20 : 68}
+            bottomOffset={activeChat || settingsOpen || editingListing || viewingProfileUserId ? 20 : 68}
           />
 
-          {!activeChat && !settingsOpen ? (
+          {!activeChat && !settingsOpen && !editingListing && !viewingProfileUserId ? (
             <View
               style={[
                 styles.tabBar,

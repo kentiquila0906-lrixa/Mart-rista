@@ -29,6 +29,8 @@ interface Props {
   isOffline: boolean;
   onBack: () => void;
   onOpenChat: (room: ChatRoom, listingTitle: string) => void;
+  onOpenUserProfile?: (userId: string) => void;
+  onEditListing?: (listing: ListingDetail) => void;
   onNotify: (message: string, tone?: ToastTone) => void;
 }
 
@@ -39,6 +41,8 @@ export const ListingDetailScreen: React.FC<Props> = ({
   isOffline,
   onBack,
   onOpenChat,
+  onOpenUserProfile,
+  onEditListing,
   onNotify,
 }) => {
   const { colors } = useTheme();
@@ -221,6 +225,11 @@ export const ListingDetailScreen: React.FC<Props> = ({
               {listing.condition_tag}
             </Text>
           </View>
+          <View style={[styles.softBadge, { backgroundColor: colors.background }]}>
+            <Text style={[styles.softBadgeText, { color: colors.textSecondary }]}>
+              Qty: {listing.quantity ?? 1}
+            </Text>
+          </View>
           <View
             style={[
               styles.goldBadge,
@@ -235,19 +244,23 @@ export const ListingDetailScreen: React.FC<Props> = ({
 
         <Text style={[styles.title, { color: colors.textPrimary }]}>{listing.title}</Text>
         <Text style={[styles.price, { color: colors.primary }]}>
-          PHP {Number(listing.price).toFixed(2)}
+          {Number(listing.price).toFixed(2)} PHP
         </Text>
         <Text style={[styles.description, { color: colors.textSecondary }]}>
           {listing.description}
         </Text>
 
-        <View style={[styles.sellerRow, { borderTopColor: colors.border }]}>
-          <View>
+        <Pressable
+          disabled={isSeller || !onOpenUserProfile}
+          onPress={() => onOpenUserProfile?.(listing.seller_id)}
+          style={[styles.sellerRow, { borderTopColor: colors.border }]}
+        >
+          <View style={{ flex: 1 }}>
             <Text style={[styles.sellerName, { color: colors.textPrimary }]}>
               {listing.seller_name}
             </Text>
             <Text style={[styles.verifiedText, { color: colors.primary }]}>
-              Verified @ndmu.edu.ph Student
+              Verified @ndmu.edu.ph Student{!isSeller && onOpenUserProfile ? ' • View Profile ›' : ''}
             </Text>
           </View>
           <View
@@ -260,7 +273,26 @@ export const ListingDetailScreen: React.FC<Props> = ({
               ★ {Number(listing.credibility_score).toFixed(2)}
             </Text>
           </View>
-        </View>
+        </Pressable>
+
+        {isSeller && onEditListing && listing.status !== 'sold' && listing.status !== 'removed' ? (
+          <Pressable
+            onPress={() => onEditListing(listing)}
+            style={{
+              marginTop: 12,
+              backgroundColor: colors.primarySoft,
+              borderWidth: 1,
+              borderColor: colors.primary,
+              borderRadius: NDMU_RADIUS.sm,
+              paddingVertical: 11,
+              alignItems: 'center',
+            }}
+          >
+            <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>
+              Update Listing Details
+            </Text>
+          </Pressable>
+        ) : null}
 
         {!isSeller ? (
           <Pressable

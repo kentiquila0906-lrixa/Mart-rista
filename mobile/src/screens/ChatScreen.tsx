@@ -28,6 +28,7 @@ interface Props {
   authToken: string;
   currentUserId: string;
   onBack: () => void;
+  onOpenUserProfile?: (userId: string) => void;
   onNotify: (message: string, tone?: ToastTone) => void;
 }
 
@@ -37,6 +38,7 @@ export const ChatScreen: React.FC<Props> = ({
   authToken,
   currentUserId,
   onBack,
+  onOpenUserProfile,
   onNotify,
 }) => {
   const { colors } = useTheme();
@@ -45,7 +47,10 @@ export const ChatScreen: React.FC<Props> = ({
   const [input, setInput] = useState('');
   const [warningText, setWarningText] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
+  const [inspectedMsgId, setInspectedMsgId] = useState<string | null>(null);
+  const [unsendMsgId, setUnsendMsgId] = useState<string | null>(null);
+  const [listingStatus, setListingStatus] = useState<string>(room.listing_status || 'available');
+  const [isBought, setIsBought] = useState<boolean>(Boolean(room.is_bought));
   const [isBlockedByMe, setIsBlockedByMe] = useState(Boolean(room.is_blocked_by_me));
   const [isBlockedByPeer, setIsBlockedByPeer] = useState(Boolean(room.is_blocked_by_peer));
   const socketRef = useRef<Socket | null>(null);
@@ -62,6 +67,8 @@ export const ChatScreen: React.FC<Props> = ({
       .then((res) => {
         if (!mounted) return;
         setMessages(res.messages);
+        if (res.listing_status) setListingStatus(res.listing_status);
+        if (typeof res.is_bought === 'boolean') setIsBought(res.is_bought);
         setIsBlockedByMe(res.is_blocked_by_me);
         setIsBlockedByPeer(res.is_blocked_by_peer);
         if (res.messages.some((m) => m.safety_flagged)) {
@@ -186,7 +193,8 @@ export const ChatScreen: React.FC<Props> = ({
   };
 
   const handleUnsend = async (msg: ChatMessage) => {
-    setSelectedMsgId(null);
+    setUnsendMsgId(null);
+    setInspectedMsgId(null);
     try {
       if (socketRef.current?.connected) {
         socketRef.current.emit('unsend_message', {
@@ -246,11 +254,26 @@ export const ChatScreen: React.FC<Props> = ({
   };
 
   const renderMessage = useCallback(
-    ({ item }: { item: ChatMessage }) => {
+    ({ item, index }: { item: ChatMessage; index: number }) => {
       const isMine = item.sender_id === currentUserId;
       const isUnsent = Boolean(item.unsent_at);
-      const status = isMine ? getStatusLabel(item) : null;
-      const isSelected = selectedMsgId === item.message_id;
+      const isLastInConvo = index === messages.length - 1;
+      const isInspected = inspectedMsgId === item.message_id;
+      const showUnsend = unsendMsgId === item.message_id;
+
+      // Grouped status: only show automatically on the LAST message in the thread if it's mine
+      // (hides automatically once the other user replies), OR when tapped to inspect, OR if sending/failed.
+      const shouldShowStatus =
+        isMine &&
+        (item.local_status === 'sending' ||
+          item.local_status === 'not_sent' ||
+          isLastInConvo ||
+          isInspected);
+
+      const status = shouldShowStatus ? getStatusLabel(item) : null;
+      const timeStr = item.created_at
+        ? new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : '';
 
       return (
         <View style={[styles.bubbleWrap, isMine ? styles.alignRight : styles.alignLeft]}>
@@ -261,10 +284,17 @@ export const ChatScreen: React.FC<Props> = ({
                   sendContent(item.content, item.message_id);
                   return;
                 }
-                if (isMine && !isUnsent && !item.local_status) {
-                  setSelectedMsgId(isSelected ? null : item.message_id);
+                setUnsendMsgId(null);
+                if (isMine && !item.local_status) {
+                  setInspectedMsgId(isInspected ? null : item.message_id);
                 }
               }}
+              onLongPress={() => {
+                if (isMine && !isUnsent && !item.local_status) {
+                  setUnsendMsgId(showUnsend ? null : item.message_id);
+                }
+              }}
+              delayLongPress={320}
               style={[
                 styles.bubble,
                 isMine
@@ -289,7 +319,7 @@ export const ChatScreen: React.FC<Props> = ({
               ) : null}
             </Pressable>
 
-            {isSelected ? (
+            {showUnsend ? (
               <Pressable
                 onPress={() => handleUnsend(item)}
                 style={[
@@ -309,14 +339,14 @@ export const ChatScreen: React.FC<Props> = ({
                   { color: status.isError ? colors.dangerText : colors.textMuted },
                 ]}
               >
-                {status.label}
+                {isInspected && timeStr ? `${status.label} • ${timeStr}` : status.label}
               </Text>
             ) : null}
           </View>
         </View>
       );
     },
-    [currentUserId, colors, selectedMsgId]
+    [currentUserId, colors, messages.length, inspectedMsgId, unsendMsgId]
   );
 
   const isBlocked = isBlockedByMe || isBlockedByPeer;
@@ -358,9 +388,30 @@ export const ChatScreen: React.FC<Props> = ({
             <Text style={[styles.headerSub, { color: colors.primary, marginTop: 2 }]}>
               {listingTitle}
               {typeof room.listing_price === 'number'
-                ? ` • PHP ${Number(room.listing_price).toFixed(2)}`
+                ? ` • ${Number(room.listing_price).toFixed(2)} PHP`
                 : ''}
             </Text>
+            {onOpenUserProfile ? (
+              <Pressable
+                onPress={() => {
+                  setMenuOpen(false);
+                  onOpenUserProfile(peerId);
+                }}
+                style={{
+                  marginTop: 10,
+                  paddingHorizontal: 14,
+                  paddingVertical: 7,
+                  borderRadius: 999,
+                  backgroundColor: colors.primarySoft,
+                  borderWidth: 1,
+                  borderColor: colors.primary,
+                }}
+              >
+                <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700' }}>
+                  View {peerName}'s Profile
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
 
           <View
@@ -429,31 +480,116 @@ export const ChatScreen: React.FC<Props> = ({
         ]}
       >
         <BackButton onPress={onBack} />
-        {room.listing_image_url ? (
-          <Image
-            source={{ uri: room.listing_image_url }}
-            style={[styles.headerAvatar, { borderColor: colors.border }]}
-            resizeMode="cover"
-          />
-        ) : (
-          <View style={[styles.headerAvatarFallback, { backgroundColor: colors.primarySoft }]}>
-            <Ionicons name="bag-handle-outline" size={16} color={colors.primary} />
-          </View>
-        )}
-        <View style={styles.headerMeta}>
+        <View style={{ position: 'relative' }}>
+          {room.listing_image_url ? (
+            <Image
+              source={{ uri: room.listing_image_url }}
+              style={[styles.headerAvatar, { borderColor: colors.border }]}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={[styles.headerAvatarFallback, { backgroundColor: colors.primarySoft }]}>
+              <Ionicons name="bag-handle-outline" size={16} color={colors.primary} />
+            </View>
+          )}
+          {isBought ? (
+            <View
+              style={{
+                position: 'absolute',
+                right: -2,
+                bottom: -2,
+                width: 16,
+                height: 16,
+                borderRadius: 8,
+                backgroundColor: '#16A34A',
+                borderWidth: 1.5,
+                borderColor: colors.surface,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="checkmark" size={10} color="#FFFFFF" />
+            </View>
+          ) : listingStatus === 'removed' || listingStatus === 'sold' ? (
+            <View
+              style={{
+                position: 'absolute',
+                right: -2,
+                bottom: -2,
+                width: 16,
+                height: 16,
+                borderRadius: 8,
+                backgroundColor: '#FACC15',
+                borderWidth: 1.5,
+                borderColor: colors.surface,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: '#1E293B', fontSize: 10, fontWeight: '900', lineHeight: 11 }}>
+                !
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <Pressable
+          style={styles.headerMeta}
+          disabled={!onOpenUserProfile}
+          onPress={() => onOpenUserProfile?.(peerId)}
+        >
           <Text style={[styles.headerTitle, { color: colors.textPrimary }]} numberOfLines={1}>
             {peerName} | {listingTitle}
           </Text>
           {typeof room.listing_price === 'number' ? (
             <Text style={[styles.headerSub, { color: colors.primary }]} numberOfLines={1}>
-              PHP {Number(room.listing_price).toFixed(2)} • NDMU Campus Chat
+              {Number(room.listing_price).toFixed(2)} PHP • Tap to view profile
             </Text>
           ) : null}
-        </View>
+        </Pressable>
         <Pressable onPress={() => setMenuOpen(true)} hitSlop={8} style={styles.menuBtn}>
           <Ionicons name="ellipsis-vertical" size={18} color={colors.textPrimary} />
         </Pressable>
       </View>
+
+      {isBought ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            paddingHorizontal: 14,
+            paddingVertical: 8,
+            backgroundColor: '#DCFCE7',
+            borderBottomWidth: 1,
+            borderBottomColor: '#86EFAC',
+          }}
+        >
+          <Ionicons name="checkmark-circle" size={16} color="#15803D" />
+          <Text style={{ color: '#166534', fontSize: 12, fontWeight: '700', flex: 1 }}>
+            Item Bought • Campus meetup order completed
+          </Text>
+        </View>
+      ) : listingStatus === 'removed' || listingStatus === 'sold' ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            paddingHorizontal: 14,
+            paddingVertical: 8,
+            backgroundColor: '#FEF9C3',
+            borderBottomWidth: 1,
+            borderBottomColor: '#FDE047',
+          }}
+        >
+          <Ionicons name="alert-circle" size={16} color="#A16207" />
+          <Text style={{ color: '#854D0E', fontSize: 12, fontWeight: '700', flex: 1 }}>
+            {listingStatus === 'removed'
+              ? 'Listing Unavailable • Removed by seller (chat history preserved)'
+              : 'Item Sold • This listing is no longer available'}
+          </Text>
+        </View>
+      ) : null}
 
       {warningText ? <SafetyWarningBanner message={warningText} /> : null}
 
@@ -489,7 +625,7 @@ export const ChatScreen: React.FC<Props> = ({
                 {peerName} | {listingTitle}
               </Text>
               <Text style={[styles.introSub, { color: colors.textMuted }]}>
-                NDMU Marketplace listing-bound chat • Tap any sent message to unsend
+                NDMU Marketplace listing-bound chat • Tap a sent message for status, hold to unsend
               </Text>
             </View>
           }

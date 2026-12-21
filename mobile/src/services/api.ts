@@ -10,6 +10,7 @@ import {
   ListingSummary,
   MeetupZone,
   PaymentMode,
+  PublicUserProfile,
   Transaction,
 } from '../types';
 
@@ -149,7 +150,9 @@ export const api = {
       title: string;
       description: string;
       price: number;
+      quantity?: number;
       condition_tag: ConditionTag;
+      college_id?: string | null;
       course_id?: string | null;
       subject_tag?: string | null;
       image_url?: string | null;
@@ -159,6 +162,33 @@ export const api = {
     request<{ listing: ListingDetail; ai_processed: boolean; ai_warning: string | null }>(
       '/api/listings',
       { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateListing: (
+    listingId: string,
+    payload: {
+      title?: string;
+      description?: string;
+      price?: number;
+      quantity?: number;
+      condition_tag?: ConditionTag;
+      college_id?: string | null;
+      subject_tag?: string | null;
+      image_url?: string | null;
+    },
+    token: string
+  ) =>
+    request<{ listing: ListingDetail; ai_warning: string | null }>(
+      `/api/listings/${listingId}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  getPublicUserProfile: (userId: string, token: string) =>
+    request<{ profile: PublicUserProfile; listings: ListingSummary[] }>(
+      `/api/listings/users/${userId}/profile`,
+      {},
       token
     ),
 
@@ -191,6 +221,8 @@ export const api = {
   getRoomMessages: (roomId: string, token: string, limit = 20, offset = 0) =>
     request<{
       messages: ChatMessage[];
+      listing_status?: string;
+      is_bought?: boolean;
       is_blocked_by_me: boolean;
       is_blocked_by_peer: boolean;
     }>(`/api/chat/rooms/${roomId}/messages?limit=${limit}&offset=${offset}`, {}, token),

@@ -37,11 +37,13 @@ export interface ListingSummary {
   listing_id: string;
   title: string;
   price: number;
+  quantity?: number;
   condition_tag: ConditionTag;
   image_url: string | null;
   seller_id: string;
   credibility_score: number;
   subject_tag?: string | null;
+  college_id?: string | null;
   course_code?: string | null;
   college_code?: CollegeCode | null;
   status?: string;
@@ -51,10 +53,22 @@ export interface ListingSummary {
 
 export interface ListingDetail extends ListingSummary {
   description: string;
+  college_id?: string | null;
   course_id: string | null;
   course_title?: string | null;
   seller_name: string;
   status: string;
+}
+
+export interface PublicUserProfile {
+  user_id: string;
+  full_name: string;
+  program_course?: string | null;
+  year_level?: string | null;
+  college_code?: CollegeCode | null;
+  college_name?: string | null;
+  credibility_score: number;
+  created_at: string;
 }
 
 export interface ChatRoom {
@@ -67,6 +81,7 @@ export interface ChatRoom {
   listing_price?: number;
   listing_image_url?: string | null;
   listing_status?: string;
+  is_bought?: boolean;
   buyer_name?: string;
   seller_name?: string;
   peer_id?: string;

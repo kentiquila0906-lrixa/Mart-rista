@@ -160,6 +160,7 @@ def semantic_search(payload: SearchRequest) -> SearchResponse:
         SELECT l.listing_id,
                l.title,
                l.price::float AS price,
+               l.quantity,
                l.condition_tag,
                l.image_url,
                l.seller_id,
@@ -171,7 +172,7 @@ def semantic_search(payload: SearchRequest) -> SearchResponse:
         FROM listings l
         JOIN users u ON l.seller_id = u.user_id
         LEFT JOIN courses c ON l.course_id = c.course_id
-        LEFT JOIN colleges col ON c.college_id = col.college_id
+        LEFT JOIN colleges col ON COALESCE(l.college_id, c.college_id) = col.college_id
         WHERE {where_sql}
         ORDER BY l.embedding_vector <=> %s::vector ASC
         LIMIT %s OFFSET %s
