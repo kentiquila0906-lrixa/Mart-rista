@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { ChatsListSkeleton } from '../components/Skeleton';
 import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
 import { NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
@@ -188,8 +189,11 @@ export const ChatsListScreen: React.FC<Props> = ({
 
   if (loading) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.primary} />
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={[styles.titleBar, { borderBottomColor: colors.border }]}>
+          <Text style={[styles.screenTitle, { color: colors.textPrimary }]}>Messages</Text>
+        </View>
+        <ChatsListSkeleton />
       </View>
     );
   }

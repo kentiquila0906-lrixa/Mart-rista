@@ -40,6 +40,7 @@ export interface ListingSummary {
   quantity?: number;
   condition_tag: ConditionTag;
   image_url: string | null;
+  image_urls?: string[];
   seller_id: string;
   credibility_score: number;
   subject_tag?: string | null;
@@ -69,6 +70,18 @@ export interface PublicUserProfile {
   college_name?: string | null;
   credibility_score: number;
   created_at: string;
+}
+
+export interface PublicReview {
+  rating_id: string;
+  transaction_id: string;
+  score: number;
+  comment: string | null;
+  image_urls: string[];
+  is_followup: boolean;
+  created_at: string;
+  reviewer_name: string;
+  listing_title: string;
 }
 
 export interface ChatRoom {
@@ -131,4 +144,6 @@ export interface Transaction {
   completed_at?: string | null;
   listing_title?: string;
   listing_price?: number;
+  has_initial_review?: boolean;
+  has_followup_review?: boolean;
 }

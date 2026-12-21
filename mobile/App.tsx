@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
@@ -21,6 +21,13 @@ import { ChatRoom, DevUser, ListingDetail } from './src/types';
 
 type ActiveTab = 'catalog' | 'sell' | 'chats' | 'user';
 
+type ScreenRoute =
+  | { type: 'listing'; listingId: string }
+  | { type: 'profile'; userId: string }
+  | { type: 'chat'; room: ChatRoom; title: string }
+  | { type: 'edit_listing'; listing: ListingDetail }
+  | { type: 'settings' };
+
 const TABS: { key: ActiveTab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'catalog', label: 'Catalog', icon: 'storefront-outline' },
   { key: 'sell', label: 'Post', icon: 'add-circle-outline' },
@@ -35,14 +42,21 @@ const AppShell: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<DevUser | null>(null);
   const [showBriefing, setShowBriefing] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('catalog');
-  const [selectedListingId, setSelectedListingId] = useState<string | null>(null);
-  const [editingListing, setEditingListing] = useState<ListingDetail | null>(null);
-  const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
-  const [activeChat, setActiveChat] = useState<{ room: ChatRoom; title: string } | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [navStack, setNavStack] = useState<ScreenRoute[]>([]);
   const [isOffline, setIsOffline] = useState(false);
   const [totalUnread, setTotalUnread] = useState(0);
   const [toast, setToast] = useState<ToastData | null>(null);
+  const lastBackPressRef = useRef<number>(0);
+
+  const currentScreen = navStack.length > 0 ? navStack[navStack.length - 1] : null;
+
+  const pushScreen = useCallback((route: ScreenRoute) => {
+    setNavStack((prev) => [...prev, route]);
+  }, []);
+
+  const popScreen = useCallback(() => {
+    setNavStack((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev));
+  }, []);
 
   const showToast = useCallback((message: string, tone: ToastTone = 'success') => {
     setToast({ id: Date.now(), message, tone });
@@ -89,7 +103,32 @@ const AppShell: React.FC = () => {
 
   useEffect(() => {
     refreshUnread();
-  }, [refreshUnread, activeTab, activeChat]);
+  }, [refreshUnread, activeTab, navStack.length]);
+
+  // Android system back button & edge-swipe back gesture support
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!authToken || !currentUser || showBriefing) {
+        return false;
+      }
+      if (navStack.length > 0) {
+        popScreen();
+        return true;
+      }
+      if (activeTab !== 'catalog') {
+        setActiveTab('catalog');
+        return true;
+      }
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        return false; // Allow exit on double-back from root Catalog
+      }
+      lastBackPressRef.current = now;
+      showToast('Swipe back again to exit Mart-rista.', 'info');
+      return true;
+    });
+    return () => sub.remove();
+  }, [authToken, currentUser, showBriefing, navStack.length, activeTab, popScreen, showToast]);
 
   const handleAuthenticated = async (token: string, user: DevUser, isNewUser: boolean) => {
     await saveAuthToken(token);
@@ -97,6 +136,7 @@ const AppShell: React.FC = () => {
     setCurrentUser(user);
     setShowBriefing(isNewUser);
     setActiveTab('catalog');
+    setNavStack([]);
   };
 
   const handleSignOut = async () => {
@@ -104,24 +144,19 @@ const AppShell: React.FC = () => {
     setAuthToken(null);
     setCurrentUser(null);
     setShowBriefing(false);
-    setSelectedListingId(null);
-    setEditingListing(null);
-    setViewingProfileUserId(null);
-    setActiveChat(null);
-    setSettingsOpen(false);
+    setNavStack([]);
     setTotalUnread(0);
   };
 
   const openChat = (room: ChatRoom, title: string) => {
-    setActiveChat({ room, title });
+    pushScreen({ type: 'chat', room, title });
   };
 
   const openEditListingById = async (listingId: string) => {
     if (!authToken) return;
     try {
       const res = await api.getListingDetail(listingId, authToken);
-      setSelectedListingId(null);
-      setEditingListing(res.listing);
+      pushScreen({ type: 'edit_listing', listing: res.listing });
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Could not load listing for editing.', 'error');
     }
@@ -143,70 +178,62 @@ const AppShell: React.FC = () => {
       ) : (
         <>
           <View style={[styles.content, { backgroundColor: colors.background }]}>
-            {viewingProfileUserId ? (
+            {currentScreen?.type === 'profile' ? (
               <UserProfileScreen
-                userId={viewingProfileUserId}
+                userId={currentScreen.userId}
                 authToken={authToken}
-                onBack={() => setViewingProfileUserId(null)}
-                onOpenListing={(id) => {
-                  setViewingProfileUserId(null);
-                  setActiveChat(null);
-                  setSelectedListingId(id);
-                }}
+                onBack={popScreen}
+                onOpenListing={(id) => pushScreen({ type: 'listing', listingId: id })}
                 onNotify={showToast}
               />
-            ) : editingListing ? (
+            ) : currentScreen?.type === 'edit_listing' ? (
               <CreateListingScreen
                 authToken={authToken}
                 isOffline={isOffline}
-                editingListing={editingListing}
+                editingListing={currentScreen.listing}
                 onCreated={() => {
-                  setEditingListing(null);
-                  setActiveTab('user');
+                  popScreen();
                 }}
-                onCancelEdit={() => setEditingListing(null)}
+                onCancelEdit={popScreen}
                 onNotify={showToast}
               />
-            ) : activeChat ? (
+            ) : currentScreen?.type === 'chat' ? (
               <ChatScreen
-                room={activeChat.room}
-                listingTitle={activeChat.title}
+                room={currentScreen.room}
+                listingTitle={currentScreen.title}
                 authToken={authToken}
                 currentUserId={currentUser.user_id}
                 onBack={() => {
-                  setActiveChat(null);
+                  popScreen();
                   refreshUnread();
                 }}
-                onOpenUserProfile={(uid) => setViewingProfileUserId(uid)}
+                onOpenUserProfile={(uid) => pushScreen({ type: 'profile', userId: uid })}
                 onNotify={showToast}
               />
-            ) : settingsOpen ? (
+            ) : currentScreen?.type === 'settings' ? (
               <SettingsScreen
                 authToken={authToken}
                 currentUser={currentUser}
-                onBack={() => setSettingsOpen(false)}
+                onBack={popScreen}
                 onNotify={showToast}
                 onSignOut={handleSignOut}
               />
-            ) : selectedListingId ? (
+            ) : currentScreen?.type === 'listing' ? (
               <ListingDetailScreen
-                listingId={selectedListingId}
+                listingId={currentScreen.listingId}
                 authToken={authToken}
                 currentUserId={currentUser.user_id}
                 isOffline={isOffline}
-                onBack={() => setSelectedListingId(null)}
+                onBack={popScreen}
                 onOpenChat={openChat}
-                onOpenUserProfile={(uid) => setViewingProfileUserId(uid)}
-                onEditListing={(listing) => {
-                  setSelectedListingId(null);
-                  setEditingListing(listing);
-                }}
+                onOpenUserProfile={(uid) => pushScreen({ type: 'profile', userId: uid })}
+                onEditListing={(listing) => pushScreen({ type: 'edit_listing', listing })}
                 onNotify={showToast}
               />
             ) : activeTab === 'catalog' ? (
               <CatalogScreen
                 authToken={authToken}
-                onOpenListing={(item) => setSelectedListingId(item.listing_id)}
+                onOpenListing={(item) => pushScreen({ type: 'listing', listingId: item.listing_id })}
                 onOfflineChange={setIsOffline}
               />
             ) : activeTab === 'sell' ? (
@@ -228,9 +255,9 @@ const AppShell: React.FC = () => {
               <MyActivityScreen
                 authToken={authToken}
                 currentUser={currentUser}
-                onOpenListing={(id) => setSelectedListingId(id)}
+                onOpenListing={(id) => pushScreen({ type: 'listing', listingId: id })}
                 onEditListing={openEditListingById}
-                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenSettings={() => pushScreen({ type: 'settings' })}
                 onNotify={showToast}
               />
             )}
@@ -239,10 +266,10 @@ const AppShell: React.FC = () => {
           <ToastBanner
             toast={toast}
             onDismiss={dismissToast}
-            bottomOffset={activeChat || settingsOpen || editingListing || viewingProfileUserId ? 20 : 68}
+            bottomOffset={currentScreen ? 20 : 68}
           />
 
-          {!activeChat && !settingsOpen && !editingListing && !viewingProfileUserId ? (
+          {!currentScreen ? (
             <View
               style={[
                 styles.tabBar,
@@ -250,12 +277,12 @@ const AppShell: React.FC = () => {
               ]}
             >
               {TABS.map((tab) => {
-                const active = activeTab === tab.key && !selectedListingId;
+                const active = activeTab === tab.key && !currentScreen;
                 return (
                   <Pressable
                     key={tab.key}
                     onPress={() => {
-                      setSelectedListingId(null);
+                      setNavStack([]);
                       setActiveTab(tab.key);
                     }}
                     style={[

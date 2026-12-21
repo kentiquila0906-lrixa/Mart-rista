@@ -10,6 +10,16 @@ const router = express.Router();
 const CONDITION_TAGS = ['Brand New', 'Like New', 'Good', 'Fair'];
 const COLLEGE_CODES = ['CEAC', 'CAS', 'CBGA', 'CED', 'CHS'];
 
+const cloudinaryUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .max(500)
+  .refine(
+    (url) => url.startsWith('https://res.cloudinary.com/'),
+    'Image URL must be a valid Cloudinary HTTPS URL.'
+  );
+
 const createListingSchema = z.object({
   title: z.string().trim().min(3).max(200),
   description: z.string().trim().min(5).max(4000),
@@ -19,17 +29,8 @@ const createListingSchema = z.object({
   college_id: z.string().uuid().nullable().optional(),
   course_id: z.string().uuid().nullable().optional(),
   subject_tag: z.string().trim().max(60).nullable().optional(),
-  image_url: z
-    .string()
-    .trim()
-    .url()
-    .max(500)
-    .refine(
-      (url) => url.startsWith('https://res.cloudinary.com/'),
-      'image_url must be a valid Cloudinary HTTPS URL.'
-    )
-    .nullable()
-    .optional(),
+  image_url: cloudinaryUrlSchema.nullable().optional(),
+  image_urls: z.array(cloudinaryUrlSchema).max(4, 'Maximum of 4 listing images allowed.').optional(),
 });
 
 const updateListingSchema = createListingSchema.partial().refine(
@@ -41,6 +42,7 @@ const listQuerySchema = z.object({
   college_code: z.enum(COLLEGE_CODES).optional(),
   course_id: z.string().uuid().optional(),
   condition_tag: z.enum(CONDITION_TAGS).optional(),
+  min_rating: z.coerce.number().min(1).max(5).optional(),
   seller_id: z.string().uuid().optional(),
   status: z.enum(['available', 'reserved', 'sold', 'flagged']).default('available'),
   limit: z.coerce.number().int().min(1).max(50).default(20),
@@ -54,7 +56,7 @@ router.get('/', async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid query parameters.', details: parsed.error.flatten() });
     }
 
-    const { college_code, course_id, condition_tag, seller_id, status, limit, offset } = parsed.data;
+    const { college_code, course_id, condition_tag, min_rating, seller_id, status, limit, offset } = parsed.data;
     const conditions = ['l.status = $1', "u.account_status <> 'suspended'"];
     const params = [status];
 
@@ -69,6 +71,10 @@ router.get('/', async (req, res, next) => {
     if (condition_tag) {
       params.push(condition_tag);
       conditions.push(`l.condition_tag = $${params.length}`);
+    }
+    if (min_rating !== undefined) {
+      params.push(min_rating);
+      conditions.push(`u.credibility_score >= $${params.length}`);
     }
     if (seller_id) {
       params.push(seller_id);
@@ -85,6 +91,7 @@ router.get('/', async (req, res, next) => {
               l.quantity,
               l.condition_tag,
               l.image_url,
+              l.image_urls,
               l.seller_id,
               u.credibility_score::float AS credibility_score,
               l.subject_tag,
@@ -157,6 +164,7 @@ router.get('/users/:userId/profile', async (req, res, next) => {
               l.quantity,
               l.condition_tag,
               l.image_url,
+              l.image_urls,
               l.seller_id,
               u.credibility_score::float AS credibility_score,
               l.subject_tag,
@@ -175,9 +183,30 @@ router.get('/users/:userId/profile', async (req, res, next) => {
       [idCheck.data]
     );
 
+    const reviewsRes = await query(
+      `SELECT r.rating_id,
+              r.transaction_id,
+              r.score,
+              r.comment,
+              r.image_urls,
+              r.is_followup,
+              r.created_at,
+              reviewer.full_name AS reviewer_name,
+              l.title AS listing_title
+       FROM ratings_reviews r
+       JOIN users reviewer ON r.reviewer_id = reviewer.user_id
+       JOIN transactions t ON r.transaction_id = t.transaction_id
+       JOIN listings l ON t.listing_id = l.listing_id
+       WHERE r.reviewee_id = $1
+       ORDER BY r.created_at DESC
+       LIMIT 30`,
+      [idCheck.data]
+    );
+
     return res.json({
       profile: userRes.rows[0],
       listings: listingsRes.rows,
+      reviews: reviewsRes.rows,
     });
   } catch (err) {
     return next(err);
@@ -203,6 +232,7 @@ router.get('/:id', async (req, res, next) => {
               l.quantity,
               l.condition_tag,
               l.image_url,
+              l.image_urls,
               l.status,
               l.created_at,
               l.updated_at,
@@ -246,13 +276,21 @@ router.post('/', aiEmbedLimiter, async (req, res, next) => {
       course_id = null,
       subject_tag = null,
       image_url = null,
+      image_urls,
     } = parsed.data;
 
+    const normalizedImageUrls = Array.isArray(image_urls)
+      ? image_urls.slice(0, 4)
+      : image_url
+      ? [image_url]
+      : [];
+    const primaryImageUrl = normalizedImageUrls[0] || image_url || null;
+
     const insertRes = await query(
-      `INSERT INTO listings (seller_id, college_id, course_id, subject_tag, title, description, price, quantity, condition_tag, image_url)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `INSERT INTO listings (seller_id, college_id, course_id, subject_tag, title, description, price, quantity, condition_tag, image_url, image_urls)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text[])
        RETURNING listing_id, seller_id, college_id, course_id, subject_tag, title, description,
-                 price::float AS price, quantity, condition_tag, image_url, status, created_at`,
+                 price::float AS price, quantity, condition_tag, image_url, image_urls, status, created_at`,
       [
         req.user.user_id,
         college_id,
@@ -263,7 +301,8 @@ router.post('/', aiEmbedLimiter, async (req, res, next) => {
         price,
         quantity,
         condition_tag,
-        image_url,
+        primaryImageUrl,
+        normalizedImageUrls,
       ]
     );
 
@@ -323,14 +362,23 @@ router.patch('/:id', aiEmbedLimiter, async (req, res, next) => {
       'course_id',
       'subject_tag',
       'image_url',
+      'image_urls',
     ];
+    const patchPayload = { ...parsed.data };
+    if (Array.isArray(patchPayload.image_urls)) {
+      patchPayload.image_urls = patchPayload.image_urls.slice(0, 4);
+      patchPayload.image_url = patchPayload.image_urls[0] || null;
+    }
+
     const updates = [];
     const params = [];
 
     for (const field of allowedFields) {
-      if (Object.prototype.hasOwnProperty.call(parsed.data, field)) {
-        params.push(parsed.data[field]);
-        updates.push(`${field} = $${params.length}`);
+      if (Object.prototype.hasOwnProperty.call(patchPayload, field)) {
+        params.push(patchPayload[field]);
+        updates.push(
+          field === 'image_urls' ? `${field} = $${params.length}::text[]` : `${field} = $${params.length}`
+        );
       }
     }
 
@@ -340,7 +388,7 @@ router.patch('/:id', aiEmbedLimiter, async (req, res, next) => {
        SET ${updates.join(', ')}
        WHERE listing_id = $${params.length}
        RETURNING listing_id, seller_id, college_id, course_id, subject_tag, title, description,
-                 price::float AS price, quantity, condition_tag, image_url, status, updated_at`,
+                 price::float AS price, quantity, condition_tag, image_url, image_urls, status, updated_at`,
       params
     );
 

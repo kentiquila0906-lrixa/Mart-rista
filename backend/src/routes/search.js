@@ -10,6 +10,7 @@ const searchSchema = z.object({
   college_code: z.enum(['CEAC', 'CAS', 'CBGA', 'CED', 'CHS']).optional(),
   course_id: z.string().uuid().optional(),
   condition_tag: z.enum(['Brand New', 'Like New', 'Good', 'Fair']).optional(),
+  min_rating: z.coerce.number().min(1).max(5).optional(),
   limit: z.number().int().min(1).max(50).default(20),
   offset: z.number().int().min(0).default(0),
 });

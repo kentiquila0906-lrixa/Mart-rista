@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { ActivityListSkeleton } from '../components/Skeleton';
 import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
 import { NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
@@ -198,9 +199,7 @@ export const MyActivityScreen: React.FC<Props> = ({
       </View>
 
       {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.primary} />
-        </View>
+        <ActivityListSkeleton />
       ) : subTab === 'listings' ? (
         <FlatList
           data={myListings}

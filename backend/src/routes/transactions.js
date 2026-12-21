@@ -15,9 +15,21 @@ const createTransactionSchema = z.object({
   payment_mode: z.enum(PAYMENT_MODES),
 });
 
+const cloudinaryReviewImgSchema = z
+  .string()
+  .trim()
+  .url()
+  .max(500)
+  .refine(
+    (url) => url.startsWith('https://res.cloudinary.com/'),
+    'Review image URL must be a valid Cloudinary HTTPS URL.'
+  );
+
 const rateTransactionSchema = z.object({
   score: z.number().int().min(1).max(5),
   comment: z.string().trim().max(500).optional(),
+  image_urls: z.array(cloudinaryReviewImgSchema).max(4, 'Maximum of 4 review images allowed.').optional(),
+  is_followup: z.boolean().optional().default(false),
 });
 
 router.get('/', async (req, res, next) => {
@@ -36,7 +48,19 @@ router.get('/', async (req, res, next) => {
               t.completed_at,
               l.title AS listing_title,
               l.price::float AS listing_price,
-              l.image_url AS listing_image_url
+              l.image_url AS listing_image_url,
+              EXISTS (
+                SELECT 1 FROM ratings_reviews r
+                WHERE r.transaction_id = t.transaction_id
+                  AND r.reviewer_id = $1
+                  AND r.is_followup = FALSE
+              ) AS has_initial_review,
+              EXISTS (
+                SELECT 1 FROM ratings_reviews r
+                WHERE r.transaction_id = t.transaction_id
+                  AND r.reviewer_id = $1
+                  AND r.is_followup = TRUE
+              ) AS has_followup_review
        FROM transactions t
        JOIN listings l ON t.listing_id = l.listing_id
        WHERE t.buyer_id = $1 OR t.seller_id = $1
@@ -266,11 +290,24 @@ router.post('/:id/rate', async (req, res, next) => {
     else if (tx.seller_id === req.user.user_id) revieweeId = tx.buyer_id;
     else return res.status(403).json({ error: 'Only transaction participants can submit ratings.' });
 
+    const reviewImages = Array.isArray(parsed.data.image_urls)
+      ? parsed.data.image_urls.slice(0, 4)
+      : [];
+    const isFollowup = Boolean(parsed.data.is_followup);
+
     const ratingRes = await query(
-      `INSERT INTO ratings_reviews (transaction_id, reviewer_id, reviewee_id, score, comment)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING rating_id, transaction_id, reviewer_id, reviewee_id, score, comment, created_at`,
-      [tx.transaction_id, req.user.user_id, revieweeId, parsed.data.score, parsed.data.comment || null]
+      `INSERT INTO ratings_reviews (transaction_id, reviewer_id, reviewee_id, score, comment, image_urls, is_followup)
+       VALUES ($1, $2, $3, $4, $5, $6::text[], $7)
+       RETURNING rating_id, transaction_id, reviewer_id, reviewee_id, score, comment, image_urls, is_followup, created_at`,
+      [
+        tx.transaction_id,
+        req.user.user_id,
+        revieweeId,
+        parsed.data.score,
+        parsed.data.comment || null,
+        reviewImages,
+        isFollowup,
+      ]
     );
 
     let updatedCredibility = null;
@@ -286,7 +323,11 @@ router.post('/:id/rate', async (req, res, next) => {
     });
   } catch (err) {
     if (err.code === '23505') {
-      return res.status(409).json({ error: 'You have already rated this transaction.' });
+      return res.status(409).json({
+        error: req.body?.is_followup
+          ? 'You have already submitted a follow-up review for this transaction.'
+          : 'You have already submitted an initial review. You can submit a follow-up review instead.',
+      });
     }
     return next(err);
   }

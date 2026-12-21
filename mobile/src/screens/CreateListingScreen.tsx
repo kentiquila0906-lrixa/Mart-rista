@@ -59,10 +59,16 @@ export const CreateListingScreen: React.FC<Props> = ({
     editingListing?.subject_tag ? 'custom' : 'none'
   );
   const [customSubject, setCustomSubject] = useState(editingListing?.subject_tag || '');
-  const [localImageUri, setLocalImageUri] = useState<string | null>(
-    editingListing?.image_url || null
-  );
+  const initialImages =
+    editingListing?.image_urls && editingListing.image_urls.length > 0
+      ? editingListing.image_urls.slice(0, 4)
+      : editingListing?.image_url
+      ? [editingListing.image_url]
+      : [];
+  const [imageUris, setImageUris] = useState<string[]>(initialImages);
   const [submitting, setSubmitting] = useState(false);
+
+  const MAX_PHOTOS = 4;
 
   useEffect(() => {
     api
@@ -86,7 +92,13 @@ export const CreateListingScreen: React.FC<Props> = ({
         setSubjectMode('none');
         setCustomSubject('');
       }
-      setLocalImageUri(editingListing.image_url || null);
+      setImageUris(
+        editingListing.image_urls && editingListing.image_urls.length > 0
+          ? editingListing.image_urls.slice(0, 4)
+          : editingListing.image_url
+          ? [editingListing.image_url]
+          : []
+      );
     }
   }, [editingListing]);
 
@@ -99,29 +111,49 @@ export const CreateListingScreen: React.FC<Props> = ({
     }
   };
 
-  const pickPhoto = async (withCrop = false) => {
+  const pickPhoto = async (replaceIndex?: number, withCrop = false) => {
+    if (replaceIndex === undefined && imageUris.length >= MAX_PHOTOS) {
+      onNotify(`Maximum of ${MAX_PHOTOS} photos per listing.`, 'info');
+      return;
+    }
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      onNotify('Please allow photo access to attach a listing image.', 'error');
+      onNotify('Please allow photo access to attach listing images.', 'error');
       return;
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: withCrop,
+      allowsMultipleSelection: replaceIndex === undefined && !withCrop,
+      selectionLimit:
+        replaceIndex === undefined && !withCrop ? Math.max(1, MAX_PHOTOS - imageUris.length) : 1,
       quality: 0.85,
     });
 
-    if (!result.canceled && result.assets[0]?.uri) {
-      setLocalImageUri(result.assets[0].uri);
-      onNotify(
-        withCrop ? 'Cropped photo ready to publish.' : 'Photo selected and ready to publish.',
-        'info'
-      );
+    if (!result.canceled && result.assets.length > 0) {
+      if (replaceIndex !== undefined) {
+        const nextUri = result.assets[0].uri;
+        setImageUris((prev) => prev.map((u, i) => (i === replaceIndex ? nextUri : u)));
+        onNotify(withCrop ? 'Photo cropped and updated.' : 'Photo updated.', 'info');
+      } else {
+        const picked = result.assets.map((a) => a.uri);
+        setImageUris((prev) => [...prev, ...picked].slice(0, MAX_PHOTOS));
+        onNotify(
+          picked.length > 1
+            ? `Added ${picked.length} photos (max ${MAX_PHOTOS}).`
+            : 'Photo added and ready to publish.',
+          'info'
+        );
+      }
     }
   };
 
   const takePhoto = async () => {
+    if (imageUris.length >= MAX_PHOTOS) {
+      onNotify(`Maximum of ${MAX_PHOTOS} photos per listing.`, 'info');
+      return;
+    }
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
       onNotify('Please allow camera access to snap a photo.', 'error');
@@ -134,7 +166,7 @@ export const CreateListingScreen: React.FC<Props> = ({
     });
 
     if (!result.canceled && result.assets[0]?.uri) {
-      setLocalImageUri(result.assets[0].uri);
+      setImageUris((prev) => [...prev, result.assets[0].uri].slice(0, MAX_PHOTOS));
       onNotify('Photo captured and ready to publish.', 'info');
     }
   };
@@ -168,14 +200,16 @@ export const CreateListingScreen: React.FC<Props> = ({
 
     setSubmitting(true);
     try {
-      let imageUrl: string | null = null;
-      if (localImageUri) {
-        if (localImageUri.startsWith('https://res.cloudinary.com/')) {
-          imageUrl = localImageUri;
+      const uploadedUrls: string[] = [];
+      for (const uri of imageUris.slice(0, MAX_PHOTOS)) {
+        if (uri.startsWith('https://res.cloudinary.com/')) {
+          uploadedUrls.push(uri);
         } else {
-          imageUrl = await compressAndUploadImage(localImageUri, authToken);
+          const url = await compressAndUploadImage(uri, authToken);
+          uploadedUrls.push(url);
         }
       }
+      const primaryImageUrl = uploadedUrls[0] || null;
 
       const resolvedSubject =
         subjectMode === 'custom' ? customSubject.trim() || null : null;
@@ -191,7 +225,8 @@ export const CreateListingScreen: React.FC<Props> = ({
             condition_tag: conditionTag,
             college_id: selectedCollegeId,
             subject_tag: resolvedSubject,
-            image_url: imageUrl,
+            image_url: primaryImageUrl,
+            image_urls: uploadedUrls,
           },
           authToken
         );
@@ -211,7 +246,8 @@ export const CreateListingScreen: React.FC<Props> = ({
             condition_tag: conditionTag,
             college_id: selectedCollegeId,
             subject_tag: resolvedSubject,
-            image_url: imageUrl,
+            image_url: primaryImageUrl,
+            image_urls: uploadedUrls,
           },
           authToken
         );
@@ -226,7 +262,7 @@ export const CreateListingScreen: React.FC<Props> = ({
         setPrice('');
         setQuantity('1');
         setSelectedCollegeId(null);
-        setLocalImageUri(null);
+        setImageUris([]);
         setSubjectMode('none');
         setCustomSubject('');
         onCreated();
@@ -458,56 +494,83 @@ export const CreateListingScreen: React.FC<Props> = ({
           />
         ) : null}
 
-        <Text style={[styles.label, { color: colors.textPrimary }]}>Item Photo (Optional)</Text>
+        <Text style={[styles.label, { color: colors.textPrimary }]}>
+          Item Photos ({imageUris.length}/{MAX_PHOTOS} max)
+        </Text>
         <View style={styles.photoRow}>
           <Pressable
             onPress={takePhoto}
+            disabled={imageUris.length >= MAX_PHOTOS}
             style={[
               styles.photoBtn,
               { flex: 1, backgroundColor: colors.primarySoft, borderColor: colors.primary },
+              imageUris.length >= MAX_PHOTOS && styles.disabled,
             ]}
           >
             <Text style={[styles.photoBtnText, { color: colors.textPrimary }]}>Take Photo</Text>
           </Pressable>
           <Pressable
-            onPress={() => pickPhoto(false)}
+            onPress={() => pickPhoto(undefined, false)}
+            disabled={imageUris.length >= MAX_PHOTOS}
             style={[
               styles.photoBtn,
               { flex: 1, backgroundColor: colors.primarySoft, borderColor: colors.primary },
+              imageUris.length >= MAX_PHOTOS && styles.disabled,
             ]}
           >
             <Text style={[styles.photoBtnText, { color: colors.textPrimary }]}>
-              {localImageUri ? 'Change Photo' : 'Pick Gallery'}
+              {imageUris.length >= MAX_PHOTOS ? 'Limit Reached (4/4)' : 'Pick Gallery'}
             </Text>
           </Pressable>
         </View>
-        {localImageUri ? (
-          <View style={styles.previewWrap}>
-            <Image source={{ uri: localImageUri }} style={styles.preview} resizeMode="cover" />
-            <View style={styles.previewActions}>
-              <Pressable
-                onPress={() => pickPhoto(true)}
-                style={[
-                  styles.cropBtn,
-                  { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder },
-                ]}
-              >
-                <Text style={[styles.cropBtnText, { color: colors.gold }]}>Crop Photo</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  setLocalImageUri(null);
-                  onNotify('Photo removed.', 'info');
+        {imageUris.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginTop: 10 }}
+            contentContainerStyle={{ gap: 10 }}
+          >
+            {imageUris.map((uri, idx) => (
+              <View
+                key={`${uri}-${idx}`}
+                style={{
+                  width: 150,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: NDMU_RADIUS.sm,
+                  overflow: 'hidden',
+                  backgroundColor: colors.surface,
                 }}
-                style={[
-                  styles.cropBtn,
-                  { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
-                ]}
               >
-                <Text style={[styles.cropBtnText, { color: colors.dangerText }]}>Remove</Text>
-              </Pressable>
-            </View>
-          </View>
+                <Image source={{ uri }} style={{ width: 150, height: 112 }} resizeMode="cover" />
+                <View style={{ flexDirection: 'row', gap: 4, padding: 6 }}>
+                  <Pressable
+                    onPress={() => pickPhoto(idx, true)}
+                    style={[
+                      styles.cropBtn,
+                      { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder, paddingVertical: 5 },
+                    ]}
+                  >
+                    <Text style={[styles.cropBtnText, { color: colors.gold, fontSize: 11 }]}>Crop</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      setImageUris((prev) => prev.filter((_, i) => i !== idx));
+                      onNotify('Photo removed.', 'info');
+                    }}
+                    style={[
+                      styles.cropBtn,
+                      { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder, paddingVertical: 5 },
+                    ]}
+                  >
+                    <Text style={[styles.cropBtnText, { color: colors.dangerText, fontSize: 11 }]}>
+                      Remove
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))}
+          </ScrollView>
         ) : null}
 
         <Pressable

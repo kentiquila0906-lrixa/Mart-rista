@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ListingCard } from '../components/ListingCard';
+import { CatalogSkeleton } from '../components/Skeleton';
 import { api } from '../services/api';
 import { loadCachedListings, saveCachedListings } from '../services/offlineCache';
 import { CONDITION_TAGS, NDMU_COLLEGES, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
@@ -29,6 +30,7 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
   const { colors } = useTheme();
   const [selectedCollege, setSelectedCollege] = useState<CollegeCode | undefined>(undefined);
   const [selectedCondition, setSelectedCondition] = useState<ConditionTag | undefined>(undefined);
+  const [minRating, setMinRating] = useState<number | undefined>(undefined);
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -64,6 +66,7 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
               query: debouncedQuery,
               college_code: selectedCollege,
               condition_tag: selectedCondition,
+              min_rating: minRating,
               limit: PAGE_LIMIT,
               offset: 0,
             },
@@ -75,6 +78,7 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
             {
               college_code: selectedCollege,
               condition_tag: selectedCondition,
+              min_rating: minRating,
               limit: PAGE_LIMIT,
               offset: 0,
             },
@@ -101,7 +105,7 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
         setRefreshing(false);
       }
     },
-    [debouncedQuery, selectedCollege, selectedCondition, authToken, onOfflineChange]
+    [debouncedQuery, selectedCollege, selectedCondition, minRating, authToken, onOfflineChange]
   );
 
   useEffect(() => {
@@ -113,7 +117,8 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
     [onOpenListing]
   );
 
-  const activeFilterCount = (selectedCollege ? 1 : 0) + (selectedCondition ? 1 : 0);
+  const activeFilterCount =
+    (selectedCollege ? 1 : 0) + (selectedCondition ? 1 : 0) + (minRating ? 1 : 0);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -178,6 +183,7 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
                 onPress={() => {
                   setSelectedCollege(undefined);
                   setSelectedCondition(undefined);
+                  setMinRating(undefined);
                 }}
               >
                 <Text style={[styles.resetText, { color: colors.primary }]}>Reset</Text>
@@ -274,6 +280,40 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
               );
             })}
           </View>
+
+          <Text style={[styles.filterLabel, { color: colors.textSecondary, marginTop: 8 }]}>
+            Seller Star Rating
+          </Text>
+          <View style={styles.condRow}>
+            {[
+              { label: 'Any', value: undefined },
+              { label: '★ 4.5+', value: 4.5 },
+              { label: '★ 4+', value: 4 },
+              { label: '★ 3+', value: 3 },
+              { label: '★ 2+', value: 2 },
+            ].map((opt) => {
+              const active = minRating === opt.value;
+              return (
+                <Pressable
+                  key={opt.label}
+                  onPress={() => setMinRating(active && opt.value !== undefined ? undefined : opt.value)}
+                  style={[
+                    styles.condChip,
+                    {
+                      backgroundColor: active ? colors.goldSoft : colors.background,
+                      borderColor: active ? colors.gold : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[styles.condText, { color: active ? colors.gold : colors.textPrimary }]}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       ) : null}
 
@@ -295,12 +335,7 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
       ) : null}
 
       {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={NDMU_COLORS.primary} />
-          <Text style={styles.loadingText}>
-            {debouncedQuery ? 'Running Gemini semantic search...' : 'Loading NDMU catalog...'}
-          </Text>
-        </View>
+        <CatalogSkeleton />
       ) : (
         <FlatList
           data={listings}

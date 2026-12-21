@@ -30,6 +30,7 @@ class SearchRequest(BaseModel):
     college_code: Optional[CollegeCode] = None
     course_id: Optional[UUID] = None
     condition_tag: Optional[ConditionTag] = None
+    min_rating: Optional[float] = Field(default=None, ge=1.0, le=5.0)
     limit: int = Field(default=20, ge=1, le=50)
     offset: int = Field(default=0, ge=0)
 
@@ -49,6 +50,7 @@ class SearchListingItem(BaseModel):
     quantity: int = 1
     condition_tag: str
     image_url: Optional[str] = None
+    image_urls: list[str] = Field(default_factory=list)
     seller_id: UUID
     credibility_score: float
     subject_tag: Optional[str] = None

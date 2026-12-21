@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
+  Dimensions,
   Image,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,9 +11,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { BackButton } from '../components/BackButton';
+import { ImageViewerModal } from '../components/ImageViewerModal';
+import { ListingDetailSkeleton } from '../components/Skeleton';
 import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
+import { compressAndUploadImage } from '../services/cloudinary';
 import {
   MEETUP_ZONES,
   NDMU_COLORS,
@@ -53,7 +59,13 @@ export const ListingDetailScreen: React.FC<Props> = ({
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash on Meetup');
   const [ratingScore, setRatingScore] = useState<number>(5);
   const [ratingComment, setRatingComment] = useState('');
+  const [reviewImages, setReviewImages] = useState<string[]>([]);
+  const [heroIndex, setHeroIndex] = useState(0);
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const [viewerInitialIndex, setViewerInitialIndex] = useState(0);
   const [busy, setBusy] = useState(false);
+
+  const heroWidth = Dimensions.get('window').width - NDMU_SPACING.md * 2;
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -142,17 +154,57 @@ export const ListingDetailScreen: React.FC<Props> = ({
     }
   };
 
+  const handlePickReviewPhotos = async () => {
+    if (reviewImages.length >= 4) {
+      onNotify('Maximum of 4 review photos allowed.', 'info');
+      return;
+    }
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      onNotify('Please allow photo access to attach review images.', 'error');
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: Math.max(1, 4 - reviewImages.length),
+      quality: 0.85,
+    });
+    if (!res.canceled && res.assets.length > 0) {
+      const picked = res.assets.map((a) => a.uri);
+      setReviewImages((prev) => [...prev, ...picked].slice(0, 4));
+    }
+  };
+
   const handleSubmitRating = async () => {
     if (!activeTx || isOffline) return;
+    const isFollowup = Boolean(activeTx.has_initial_review);
     setBusy(true);
     try {
+      const uploadedUrls: string[] = [];
+      for (const uri of reviewImages.slice(0, 4)) {
+        const url = await compressAndUploadImage(uri, authToken);
+        uploadedUrls.push(url);
+      }
       await api.rateTransaction(
         activeTx.transaction_id,
-        { score: ratingScore, comment: ratingComment.trim() || undefined },
+        {
+          score: ratingScore,
+          comment: ratingComment.trim() || undefined,
+          image_urls: uploadedUrls,
+          is_followup: isFollowup,
+        },
         authToken
       );
-      onNotify('Peer rating submitted and credibility updated!', 'success');
+      onNotify(
+        isFollowup
+          ? 'Follow-up review submitted!'
+          : 'Peer rating submitted and credibility updated!',
+        'success'
+      );
       setRatingComment('');
+      setReviewImages([]);
+      await loadData();
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Could not submit rating.', 'error');
     } finally {
@@ -161,11 +213,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
   };
 
   if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={NDMU_COLORS.primary} />
-      </View>
-    );
+    return <ListingDetailSkeleton />;
   }
 
   if (!listing) {
@@ -180,6 +228,19 @@ export const ListingDetailScreen: React.FC<Props> = ({
   }
 
   const isSeller = listing.seller_id === currentUserId;
+  const galleryImages =
+    listing.image_urls && listing.image_urls.length > 0
+      ? listing.image_urls
+      : listing.image_url
+      ? [listing.image_url]
+      : [];
+
+  const handleHeroScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const idx = Math.round(e.nativeEvent.contentOffset.x / heroWidth);
+    if (idx >= 0 && idx < galleryImages.length) {
+      setHeroIndex(idx);
+    }
+  };
 
   return (
     <ScrollView
@@ -187,8 +248,46 @@ export const ListingDetailScreen: React.FC<Props> = ({
       contentContainerStyle={styles.content}
     >
       <View style={styles.heroWrap}>
-        {listing.image_url ? (
-          <Image source={{ uri: listing.image_url }} style={styles.heroImage} resizeMode="cover" />
+        {galleryImages.length > 0 ? (
+          <>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={handleHeroScroll}
+            >
+              {galleryImages.map((uri, idx) => (
+                <Pressable
+                  key={`${uri}-${idx}`}
+                  onPress={() => {
+                    setViewerInitialIndex(idx);
+                    setViewerOpen(true);
+                  }}
+                >
+                  <Image
+                    source={{ uri }}
+                    style={[styles.heroImage, { width: heroWidth }]}
+                    resizeMode="cover"
+                  />
+                </Pressable>
+              ))}
+            </ScrollView>
+            <View
+              style={{
+                position: 'absolute',
+                right: 10,
+                bottom: 10,
+                backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+                borderRadius: 999,
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+                {heroIndex + 1} / {galleryImages.length} • Tap to expand
+              </Text>
+            </View>
+          </>
         ) : (
           <View style={[styles.heroPlaceholder, { backgroundColor: colors.primarySoft }]}>
             <Text style={[styles.heroCode, { color: colors.primary }]}>
@@ -203,6 +302,13 @@ export const ListingDetailScreen: React.FC<Props> = ({
           <BackButton onPress={onBack} overlay />
         </View>
       </View>
+
+      <ImageViewerModal
+        visible={viewerOpen}
+        images={galleryImages}
+        initialIndex={viewerInitialIndex}
+        onClose={() => setViewerOpen(false)}
+      />
 
       <View
         style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
@@ -439,54 +545,132 @@ export const ListingDetailScreen: React.FC<Props> = ({
 
             {activeTx.status === 'completed' ? (
               <View style={[styles.rateBox, { borderTopColor: colors.border }]}>
-                <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>
-                  Rate Peer (1–5 Stars)
-                </Text>
-                <View style={styles.chipWrap}>
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <Pressable
-                      key={star}
-                      onPress={() => setRatingScore(star)}
+                {activeTx.has_initial_review && activeTx.has_followup_review ? (
+                  <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12 }}>
+                    ✓ Both initial and follow-up reviews submitted for this transaction.
+                  </Text>
+                ) : (
+                  <>
+                    <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>
+                      {activeTx.has_initial_review
+                        ? 'Add Follow-Up Review (1–5 Stars)'
+                        : 'Rate Peer (1–5 Stars)'}
+                    </Text>
+                    <View style={styles.chipWrap}>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Pressable
+                          key={star}
+                          onPress={() => setRatingScore(star)}
+                          style={[
+                            styles.chip,
+                            {
+                              backgroundColor: ratingScore === star ? colors.goldSoft : colors.background,
+                              borderColor: ratingScore === star ? colors.gold : colors.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              { color: ratingScore === star ? colors.gold : colors.textPrimary },
+                            ]}
+                          >
+                            ★ {star}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    <TextInput
+                      value={ratingComment}
+                      onChangeText={setRatingComment}
+                      placeholder={
+                        activeTx.has_initial_review
+                          ? 'Share a follow-up update on the item...'
+                          : 'Optional meetup feedback...'
+                      }
+                      placeholderTextColor={colors.textMuted}
                       style={[
-                        styles.chip,
+                        styles.commentInput,
                         {
-                          backgroundColor: ratingScore === star ? colors.goldSoft : colors.background,
-                          borderColor: ratingScore === star ? colors.gold : colors.border,
+                          backgroundColor: colors.background,
+                          borderColor: colors.border,
+                          color: colors.textPrimary,
                         },
                       ]}
+                    />
+
+                    <Pressable
+                      onPress={handlePickReviewPhotos}
+                      disabled={reviewImages.length >= 4 || busy}
+                      style={{
+                        marginTop: 8,
+                        borderWidth: 1,
+                        borderStyle: 'dashed',
+                        borderColor: colors.primary,
+                        backgroundColor: colors.primarySoft,
+                        borderRadius: NDMU_RADIUS.sm,
+                        paddingVertical: 9,
+                        alignItems: 'center',
+                        opacity: reviewImages.length >= 4 ? 0.5 : 1,
+                      }}
                     >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          { color: ratingScore === star ? colors.gold : colors.textPrimary },
-                        ]}
-                      >
-                        ★ {star}
+                      <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700' }}>
+                        Attach Review Photos ({reviewImages.length}/4 max)
                       </Text>
                     </Pressable>
-                  ))}
-                </View>
-                <TextInput
-                  value={ratingComment}
-                  onChangeText={setRatingComment}
-                  placeholder="Optional meetup feedback..."
-                  placeholderTextColor={colors.textMuted}
-                  style={[
-                    styles.commentInput,
-                    {
-                      backgroundColor: colors.background,
-                      borderColor: colors.border,
-                      color: colors.textPrimary,
-                    },
-                  ]}
-                />
-                <Pressable
-                  onPress={handleSubmitRating}
-                  disabled={busy || isOffline}
-                  style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-                >
-                  <Text style={styles.primaryBtnText}>Submit Peer Rating</Text>
-                </Pressable>
+
+                    {reviewImages.length > 0 ? (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        style={{ marginTop: 8 }}
+                        contentContainerStyle={{ gap: 8 }}
+                      >
+                        {reviewImages.map((uri, idx) => (
+                          <View key={`${uri}-${idx}`} style={{ position: 'relative' }}>
+                            <Image
+                              source={{ uri }}
+                              style={{ width: 64, height: 64, borderRadius: 8 }}
+                              resizeMode="cover"
+                            />
+                            <Pressable
+                              onPress={() =>
+                                setReviewImages((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              style={{
+                                position: 'absolute',
+                                top: -5,
+                                right: -5,
+                                width: 20,
+                                height: 20,
+                                borderRadius: 10,
+                                backgroundColor: '#DC2626',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>
+                                ×
+                              </Text>
+                            </Pressable>
+                          </View>
+                        ))}
+                      </ScrollView>
+                    ) : null}
+
+                    <Pressable
+                      onPress={handleSubmitRating}
+                      disabled={busy || isOffline}
+                      style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
+                    >
+                      <Text style={styles.primaryBtnText}>
+                        {activeTx.has_initial_review
+                          ? 'Submit Follow-Up Review'
+                          : 'Submit Peer Rating'}
+                      </Text>
+                    </Pressable>
+                  </>
+                )}
               </View>
             ) : null}
           </View>

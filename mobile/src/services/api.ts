@@ -10,6 +10,7 @@ import {
   ListingSummary,
   MeetupZone,
   PaymentMode,
+  PublicReview,
   PublicUserProfile,
   Transaction,
 } from '../types';
@@ -107,6 +108,7 @@ export const api = {
     params: {
       college_code?: CollegeCode;
       condition_tag?: ConditionTag;
+      min_rating?: number;
       seller_id?: string;
       status?: 'available' | 'reserved' | 'sold' | 'flagged';
       limit?: number;
@@ -119,6 +121,7 @@ export const api = {
     searchParams.set('offset', String(params.offset ?? 0));
     if (params.college_code) searchParams.set('college_code', params.college_code);
     if (params.condition_tag) searchParams.set('condition_tag', params.condition_tag);
+    if (params.min_rating !== undefined) searchParams.set('min_rating', String(params.min_rating));
     if (params.seller_id) searchParams.set('seller_id', params.seller_id);
     if (params.status) searchParams.set('status', params.status);
     return request<{ count: number; listings: ListingSummary[] }>(
@@ -156,6 +159,7 @@ export const api = {
       course_id?: string | null;
       subject_tag?: string | null;
       image_url?: string | null;
+      image_urls?: string[];
     },
     token: string
   ) =>
@@ -176,6 +180,7 @@ export const api = {
       college_id?: string | null;
       subject_tag?: string | null;
       image_url?: string | null;
+      image_urls?: string[];
     },
     token: string
   ) =>
@@ -186,7 +191,7 @@ export const api = {
     ),
 
   getPublicUserProfile: (userId: string, token: string) =>
-    request<{ profile: PublicUserProfile; listings: ListingSummary[] }>(
+    request<{ profile: PublicUserProfile; listings: ListingSummary[]; reviews: PublicReview[] }>(
       `/api/listings/users/${userId}/profile`,
       {},
       token
@@ -197,6 +202,7 @@ export const api = {
       query: string;
       college_code?: CollegeCode;
       condition_tag?: ConditionTag;
+      min_rating?: number;
       limit?: number;
       offset?: number;
     },
@@ -286,7 +292,7 @@ export const api = {
 
   rateTransaction: (
     transactionId: string,
-    payload: { score: number; comment?: string },
+    payload: { score: number; comment?: string; image_urls?: string[]; is_followup?: boolean },
     token: string
   ) =>
     request<{ reviewee_credibility: number | null }>(

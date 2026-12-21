@@ -151,6 +151,9 @@ def semantic_search(payload: SearchRequest) -> SearchResponse:
     if payload.condition_tag:
         where_clauses.append("l.condition_tag = %s")
         params.append(payload.condition_tag)
+    if payload.min_rating is not None:
+        where_clauses.append("u.credibility_score >= %s")
+        params.append(payload.min_rating)
 
     params.extend([vector_literal, payload.limit, payload.offset])
     where_sql = " AND ".join(where_clauses)
@@ -163,6 +166,7 @@ def semantic_search(payload: SearchRequest) -> SearchResponse:
                l.quantity,
                l.condition_tag,
                l.image_url,
+               COALESCE(l.image_urls, ARRAY[]::text[]) AS image_urls,
                l.seller_id,
                u.credibility_score::float AS credibility_score,
                l.subject_tag,

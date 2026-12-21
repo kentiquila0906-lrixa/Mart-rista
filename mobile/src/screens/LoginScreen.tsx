@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -81,6 +82,21 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
       hideSub.remove();
     };
   }, []);
+
+  useEffect(() => {
+    if (step === 'welcome') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      resetMessages();
+      if (step === 'otp') {
+        setStep(authMode);
+        setOtp('');
+      } else {
+        setStep('welcome');
+      }
+      return true;
+    });
+    return () => sub.remove();
+  }, [step, authMode]);
 
   useEffect(() => {
     api
