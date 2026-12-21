@@ -133,9 +133,9 @@ export const MyActivityScreen: React.FC<Props> = ({
       <View style={styles.segmentRow}>
         {(
           [
-            { key: 'listings', label: 'Listings', count: myListings.length },
-            { key: 'transactions', label: 'Transactions', count: pendingOrders.length },
-            { key: 'completed', label: 'Completed', count: completedOrders.length },
+            { key: 'listings', label: 'Listings', count: myListings.length, badgeColor: '#22C55E' },
+            { key: 'transactions', label: 'Transactions', count: pendingOrders.length, badgeColor: colors.badgeRed },
+            { key: 'completed', label: 'Completed', count: completedOrders.length, badgeColor: '#22C55E' },
           ] as const
         ).map((tab) => {
           const active = subTab === tab.key;
@@ -161,7 +161,7 @@ export const MyActivityScreen: React.FC<Props> = ({
                 {tab.label}
               </Text>
               {tab.count > 0 ? (
-                <View style={[styles.tabBadge, { backgroundColor: colors.badgeRed }]}>
+                <View style={[styles.tabBadge, { backgroundColor: tab.badgeColor }]}>
                   <Text style={styles.tabBadgeText}>
                     {tab.count > 99 ? '99+' : tab.count}
                   </Text>
@@ -431,20 +431,22 @@ const styles = StyleSheet.create({
   },
   segmentBtn: {
     flex: 1,
-    flexDirection: 'row',
+    position: 'relative',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 5,
-    paddingVertical: 9,
+    paddingVertical: 10,
     paddingHorizontal: 6,
     borderRadius: NDMU_RADIUS.sm,
     borderWidth: 1,
   },
   segmentText: { fontWeight: '700', fontSize: 11 },
   tabBadge: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
+    position: 'absolute',
+    top: -7,
+    right: -5,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
     paddingHorizontal: 5,
     alignItems: 'center',
     justifyContent: 'center',

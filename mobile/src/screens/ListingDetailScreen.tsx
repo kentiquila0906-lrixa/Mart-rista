@@ -1,9 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
   Image,
+  Keyboard,
+  KeyboardAvoidingView,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +14,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { BackButton } from '../components/BackButton';
 import { ImageViewerModal } from '../components/ImageViewerModal';
@@ -52,6 +56,8 @@ export const ListingDetailScreen: React.FC<Props> = ({
   onNotify,
 }) => {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [listing, setListing] = useState<ListingDetail | null>(null);
   const [activeTx, setActiveTx] = useState<Transaction | null>(null);
   const [loading, setLoading] = useState(true);
@@ -89,6 +95,14 @@ export const ListingDetailScreen: React.FC<Props> = ({
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const sub = Keyboard.addListener(showEvt, () => {
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+    });
+    return () => sub.remove();
+  }, []);
 
   const handleStartChat = async () => {
     if (!listing || isOffline) return;
@@ -244,10 +258,18 @@ export const ListingDetailScreen: React.FC<Props> = ({
 
   return (
     <FadeInView>
-      <ScrollView
+      <KeyboardAvoidingView
         style={[styles.container, { backgroundColor: colors.background }]}
-        contentContainerStyle={styles.content}
+        behavior="padding"
+        keyboardVerticalOffset={insets.top}
       >
+        <ScrollView
+          ref={scrollRef}
+          style={[styles.container, { backgroundColor: colors.background }]}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+        >
       <View style={styles.heroWrap}>
         {galleryImages.length > 0 ? (
           <>
@@ -584,6 +606,9 @@ export const ListingDetailScreen: React.FC<Props> = ({
                     <TextInput
                       value={ratingComment}
                       onChangeText={setRatingComment}
+                      onFocus={() =>
+                        setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120)
+                      }
                       placeholder={
                         activeTx.has_initial_review
                           ? 'Share a follow-up update on the item...'
@@ -682,8 +707,9 @@ export const ListingDetailScreen: React.FC<Props> = ({
             This is your own listing. Buyers can reserve it and schedule an NDMU campus meetup.
           </Text>
         ) : null}
-      </View>
-      </ScrollView>
+        </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </FadeInView>
   );
 };

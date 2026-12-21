@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
@@ -46,7 +46,19 @@ const AppShell: React.FC = () => {
   const [isOffline, setIsOffline] = useState(false);
   const [totalUnread, setTotalUnread] = useState(0);
   const [toast, setToast] = useState<ToastData | null>(null);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const lastBackPressRef = useRef<number>(0);
+
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s1 = Keyboard.addListener(showEvt, () => setKeyboardVisible(true));
+    const s2 = Keyboard.addListener(hideEvt, () => setKeyboardVisible(false));
+    return () => {
+      s1.remove();
+      s2.remove();
+    };
+  }, []);
 
   const currentScreen = navStack.length > 0 ? navStack[navStack.length - 1] : null;
 
@@ -163,7 +175,10 @@ const AppShell: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={keyboardVisible ? ['top'] : ['top', 'bottom']}
+    >
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       {booting ? (

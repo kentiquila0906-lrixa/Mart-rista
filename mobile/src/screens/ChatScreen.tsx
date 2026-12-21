@@ -499,7 +499,7 @@ export const ChatScreen: React.FC<Props> = ({
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: colors.background }]}
       behavior="padding"
-      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 12 : insets.top + 28}
+      keyboardVerticalOffset={insets.top}
     >
       <View
         style={[
@@ -680,7 +680,7 @@ export const ChatScreen: React.FC<Props> = ({
             {
               backgroundColor: colors.surface,
               borderTopColor: colors.border,
-              paddingBottom: keyboardVisible ? 12 : 10,
+              paddingBottom: keyboardVisible ? 8 : 10,
             },
           ]}
         >
