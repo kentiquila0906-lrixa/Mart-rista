@@ -14,7 +14,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { BackButton } from '../components/BackButton';
 import { ImageViewerModal } from '../components/ImageViewerModal';
-import { ListingDetailSkeleton } from '../components/Skeleton';
+import { FadeInView, ListingDetailSkeleton } from '../components/Skeleton';
 import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
 import { compressAndUploadImage } from '../services/cloudinary';
@@ -243,10 +243,11 @@ export const ListingDetailScreen: React.FC<Props> = ({
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={styles.content}
-    >
+    <FadeInView>
+      <ScrollView
+        style={[styles.container, { backgroundColor: colors.background }]}
+        contentContainerStyle={styles.content}
+      >
       <View style={styles.heroWrap}>
         {galleryImages.length > 0 ? (
           <>
@@ -682,7 +683,8 @@ export const ListingDetailScreen: React.FC<Props> = ({
           </Text>
         ) : null}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </FadeInView>
   );
 };
 

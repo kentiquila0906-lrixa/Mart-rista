@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityListSkeleton } from '../components/Skeleton';
+import { ActivityListSkeleton, FadeInView } from '../components/Skeleton';
 import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
 import { NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
@@ -33,11 +33,11 @@ export const MyActivityScreen: React.FC<Props> = ({
   onNotify,
 }) => {
   const { colors } = useTheme();
-  const [subTab, setSubTab] = useState<'listings' | 'to_pay' | 'completed'>('listings');
+  const [subTab, setSubTab] = useState<'listings' | 'transactions' | 'completed'>('listings');
   const [myListings, setMyListings] = useState<ListingSummary[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [menuListing, setMenuListing] = useState<ListingSummary | null>(null);
 
   const pendingOrders = transactions.filter((t) => t.status === 'pending');
   const completedOrders = transactions.filter((t) => t.status === 'completed');
@@ -63,15 +63,10 @@ export const MyActivityScreen: React.FC<Props> = ({
   }, [loadActivity]);
 
   const handleDeleteListing = async (item: ListingSummary) => {
-    if (confirmDeleteId !== item.listing_id) {
-      setConfirmDeleteId(item.listing_id);
-      onNotify(`Tap delete again to remove "${item.title}".`, 'info');
-      return;
-    }
+    setMenuListing(null);
     try {
       await api.deleteListing(item.listing_id, authToken);
-      setConfirmDeleteId(null);
-      onNotify(`Deleted "${item.title}".`, 'success');
+      onNotify(`Removed "${item.title}" from catalog.`, 'success');
       await loadActivity();
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Could not delete listing.', 'error');
@@ -136,119 +131,95 @@ export const MyActivityScreen: React.FC<Props> = ({
       </View>
 
       <View style={styles.segmentRow}>
-        <Pressable
-          onPress={() => setSubTab('listings')}
-          style={[
-            styles.segmentBtn,
-            {
-              backgroundColor: subTab === 'listings' ? colors.primary : colors.surface,
-              borderColor: subTab === 'listings' ? colors.primary : colors.border,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.segmentText,
-              { color: subTab === 'listings' ? '#FFFFFF' : colors.textSecondary },
-            ]}
-            numberOfLines={1}
-          >
-            Listings ({myListings.length})
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setSubTab('to_pay')}
-          style={[
-            styles.segmentBtn,
-            {
-              backgroundColor: subTab === 'to_pay' ? colors.primary : colors.surface,
-              borderColor: subTab === 'to_pay' ? colors.primary : colors.border,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.segmentText,
-              { color: subTab === 'to_pay' ? '#FFFFFF' : colors.textSecondary },
-            ]}
-            numberOfLines={1}
-          >
-            To Pay ({pendingOrders.length})
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setSubTab('completed')}
-          style={[
-            styles.segmentBtn,
-            {
-              backgroundColor: subTab === 'completed' ? colors.primary : colors.surface,
-              borderColor: subTab === 'completed' ? colors.primary : colors.border,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.segmentText,
-              { color: subTab === 'completed' ? '#FFFFFF' : colors.textSecondary },
-            ]}
-            numberOfLines={1}
-          >
-            Completed ({completedOrders.length})
-          </Text>
-        </Pressable>
+        {(
+          [
+            { key: 'listings', label: 'Listings', count: myListings.length },
+            { key: 'transactions', label: 'Transactions', count: pendingOrders.length },
+            { key: 'completed', label: 'Completed', count: completedOrders.length },
+          ] as const
+        ).map((tab) => {
+          const active = subTab === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => setSubTab(tab.key)}
+              style={[
+                styles.segmentBtn,
+                {
+                  backgroundColor: active ? colors.primary : colors.surface,
+                  borderColor: active ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.segmentText,
+                  { color: active ? '#FFFFFF' : colors.textSecondary },
+                ]}
+                numberOfLines={1}
+              >
+                {tab.label}
+              </Text>
+              {tab.count > 0 ? (
+                <View style={[styles.tabBadge, { backgroundColor: colors.badgeRed }]}>
+                  <Text style={styles.tabBadgeText}>
+                    {tab.count > 99 ? '99+' : tab.count}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+          );
+        })}
       </View>
 
       {loading ? (
         <ActivityListSkeleton />
       ) : subTab === 'listings' ? (
-        <FlatList
-          data={myListings}
-          keyExtractor={(i) => i.listing_id}
-          windowSize={5}
-          maxToRenderPerBatch={8}
-          removeClippedSubviews={true}
-          contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
-            <View
-              style={[
-                styles.itemCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <Pressable style={{ flex: 1 }} onPress={() => onOpenListing(item.listing_id)}>
-                <Text style={[styles.itemTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {item.title}
-                </Text>
-                <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
-                  {Number(item.price).toFixed(2)} PHP • Qty: {item.quantity ?? 1} • {item.condition_tag} •{' '}
-                  {(item.status || 'available').toUpperCase()}
-                </Text>
-              </Pressable>
-              {onEditListing && item.status !== 'sold' && item.status !== 'removed' ? (
-                <Pressable
-                  onPress={() => onEditListing(item.listing_id)}
-                  style={[styles.deleteBtn, { backgroundColor: colors.primarySoft, marginRight: 6 }]}
-                >
-                  <Ionicons name="create-outline" size={16} color={colors.primary} />
-                </Pressable>
-              ) : null}
-              <Pressable
-                onPress={() => handleDeleteListing(item)}
-                style={[styles.deleteBtn, { backgroundColor: colors.dangerBg }]}
+        <FadeInView>
+          <FlatList
+            data={myListings}
+            keyExtractor={(i) => i.listing_id}
+            windowSize={5}
+            maxToRenderPerBatch={8}
+            removeClippedSubviews={true}
+            contentContainerStyle={styles.listContent}
+            renderItem={({ item }) => (
+              <View
+                style={[
+                  styles.itemCard,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
               >
-                <Ionicons name="trash-outline" size={16} color={colors.dangerText} />
-              </Pressable>
-            </View>
-          )}
-          ListEmptyComponent={
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              You haven't posted any active listings yet.
-            </Text>
-          }
-        />
-      ) : subTab === 'to_pay' ? (
-        <FlatList
-          data={pendingOrders}
+                <Pressable style={{ flex: 1 }} onPress={() => onOpenListing(item.listing_id)}>
+                  <Text style={[styles.itemTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                  <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
+                    {Number(item.price).toFixed(2)} PHP • Qty: {item.quantity ?? 1} • {item.condition_tag} •{' '}
+                    {(item.status || 'available').toUpperCase()}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setMenuListing(item)}
+                  hitSlop={10}
+                  accessibilityLabel="Listing options"
+                  style={styles.moreBtn}
+                >
+                  <Ionicons name="ellipsis-vertical" size={18} color={colors.textSecondary} />
+                </Pressable>
+              </View>
+            )}
+            ListEmptyComponent={
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                You haven't posted any active listings yet.
+              </Text>
+            }
+          />
+        </FadeInView>
+      ) : subTab === 'transactions' ? (
+        <FadeInView>
+          <FlatList
+            data={pendingOrders}
           keyExtractor={(t) => t.transaction_id}
           windowSize={5}
           maxToRenderPerBatch={8}
@@ -278,53 +249,120 @@ export const MyActivityScreen: React.FC<Props> = ({
           )}
           ListEmptyComponent={
             <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              No pending items to pay right now.
+              No pending transactions right now.
             </Text>
           }
         />
+        </FadeInView>
       ) : (
-        <FlatList
-          data={completedOrders}
-          keyExtractor={(t) => t.transaction_id}
-          windowSize={5}
-          maxToRenderPerBatch={8}
-          removeClippedSubviews={true}
-          contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
-            <Pressable
-              style={[
-                styles.itemCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-              onPress={() => onOpenListing(item.listing_id)}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.itemTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {item.listing_title || 'Completed Order'}
-                </Text>
-                <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
-                  {item.meetup_zone} • {item.payment_mode}
-                  {typeof item.listing_price === 'number'
-                    ? ` • PHP ${Number(item.listing_price).toFixed(2)}`
-                    : ''}
-                </Text>
-                <Text style={[styles.statusText, { color: colors.primary }]}>
-                  COMPLETED
-                  {item.completed_at
-                    ? ` • ${new Date(item.completed_at).toLocaleDateString()}`
-                    : ''}
-                </Text>
-              </View>
-              <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
-            </Pressable>
-          )}
-          ListEmptyComponent={
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              No completed orders yet.
-            </Text>
-          }
-        />
+        <FadeInView>
+          <FlatList
+            data={completedOrders}
+            keyExtractor={(t) => t.transaction_id}
+            windowSize={5}
+            maxToRenderPerBatch={8}
+            removeClippedSubviews={true}
+            contentContainerStyle={styles.listContent}
+            renderItem={({ item }) => (
+              <Pressable
+                style={[
+                  styles.itemCard,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+                onPress={() => onOpenListing(item.listing_id)}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.itemTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {item.listing_title || 'Completed Order'}
+                  </Text>
+                  <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
+                    {item.meetup_zone} • {item.payment_mode}
+                    {typeof item.listing_price === 'number'
+                      ? ` • ${Number(item.listing_price).toFixed(2)} PHP`
+                      : ''}
+                  </Text>
+                  <Text style={[styles.statusText, { color: colors.primary }]}>
+                    COMPLETED
+                    {item.completed_at
+                      ? ` • ${new Date(item.completed_at).toLocaleDateString()}`
+                      : ''}
+                  </Text>
+                </View>
+                <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
+              </Pressable>
+            )}
+            ListEmptyComponent={
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                No completed orders yet.
+              </Text>
+            }
+          />
+        </FadeInView>
       )}
+
+      {/* 3-Vertical-Dots Listing Action Sheet */}
+      <Modal
+        visible={Boolean(menuListing)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuListing(null)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setMenuListing(null)}>
+          <Pressable
+            style={[
+              styles.sheetCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+            onPress={() => {}}
+          >
+            <Text style={[styles.sheetTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+              {menuListing?.title}
+            </Text>
+            <Text style={[styles.sheetSub, { color: colors.textMuted }]}>
+              Manage your listing
+            </Text>
+
+            {onEditListing && menuListing && menuListing.status !== 'sold' && menuListing.status !== 'removed' ? (
+              <Pressable
+                onPress={() => {
+                  const id = menuListing.listing_id;
+                  setMenuListing(null);
+                  onEditListing(id);
+                }}
+                style={[styles.sheetRow, { borderTopColor: colors.border }]}
+              >
+                <View style={[styles.sheetIconBox, { backgroundColor: colors.primarySoft }]}>
+                  <Ionicons name="create-outline" size={18} color={colors.primary} />
+                </View>
+                <Text style={[styles.sheetRowText, { color: colors.textPrimary }]}>
+                  Update Listing
+                </Text>
+              </Pressable>
+            ) : null}
+
+            {menuListing ? (
+              <Pressable
+                onPress={() => handleDeleteListing(menuListing)}
+                style={[styles.sheetRow, { borderTopColor: colors.border }]}
+              >
+                <View style={[styles.sheetIconBox, { backgroundColor: colors.dangerBg }]}>
+                  <Ionicons name="trash-outline" size={18} color={colors.dangerText} />
+                </View>
+                <Text style={[styles.sheetRowText, { color: colors.dangerText }]}>
+                  Delete Listing
+                </Text>
+              </Pressable>
+            ) : null}
+
+            <Pressable
+              onPress={() => setMenuListing(null)}
+              style={[styles.sheetCancelBtn, { backgroundColor: colors.background }]}
+            >
+              <Text style={[styles.sheetCancelText, { color: colors.textSecondary }]}>Cancel</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 };
@@ -393,12 +431,25 @@ const styles = StyleSheet.create({
   },
   segmentBtn: {
     flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 5,
     paddingVertical: 9,
+    paddingHorizontal: 6,
     borderRadius: NDMU_RADIUS.sm,
     borderWidth: 1,
-    alignItems: 'center',
   },
   segmentText: { fontWeight: '700', fontSize: 11 },
+  tabBadge: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   listContent: { paddingHorizontal: NDMU_SPACING.md, paddingBottom: 24 },
   itemCard: {
@@ -413,6 +464,41 @@ const styles = StyleSheet.create({
   itemTitle: { fontWeight: '700', fontSize: 13 },
   itemMeta: { fontSize: 11, marginTop: 2 },
   statusText: { fontSize: 10, fontWeight: '700', marginTop: 4 },
-  deleteBtn: { padding: 8, borderRadius: NDMU_RADIUS.sm },
+  moreBtn: { padding: 6, borderRadius: NDMU_RADIUS.sm },
   emptyText: { fontSize: 12, textAlign: 'center', marginTop: 28 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+    padding: NDMU_SPACING.md,
+  },
+  sheetCard: {
+    borderWidth: 1,
+    borderRadius: NDMU_RADIUS.lg,
+    padding: NDMU_SPACING.md,
+  },
+  sheetTitle: { fontSize: 15, fontWeight: '800' },
+  sheetSub: { fontSize: 11, marginTop: 2, marginBottom: 10 },
+  sheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+  },
+  sheetIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetRowText: { fontSize: 14, fontWeight: '700' },
+  sheetCancelBtn: {
+    marginTop: 8,
+    borderRadius: NDMU_RADIUS.sm,
+    paddingVertical: 11,
+    alignItems: 'center',
+  },
+  sheetCancelText: { fontSize: 13, fontWeight: '700' },
 });

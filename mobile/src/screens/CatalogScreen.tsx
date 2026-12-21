@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ListingCard } from '../components/ListingCard';
-import { CatalogSkeleton } from '../components/Skeleton';
+import { CatalogSkeleton, FadeInView } from '../components/Skeleton';
 import { api } from '../services/api';
 import { loadCachedListings, saveCachedListings } from '../services/offlineCache';
 import { CONDITION_TAGS, NDMU_COLLEGES, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
@@ -337,28 +337,30 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
       {loading ? (
         <CatalogSkeleton />
       ) : (
-        <FlatList
-          data={listings}
-          keyExtractor={(item) => item.listing_id}
-          renderItem={renderItem}
-          windowSize={5}
-          maxToRenderPerBatch={8}
-          removeClippedSubviews={true}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => fetchFeed(true)}
-              colors={[NDMU_COLORS.primary]}
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.center}>
-              <Text style={styles.emptyTitle}>No course materials found</Text>
-              <Text style={styles.emptySub}>Try another college filter or semantic search term.</Text>
-            </View>
-          }
-        />
+        <FadeInView>
+          <FlatList
+            data={listings}
+            keyExtractor={(item) => item.listing_id}
+            renderItem={renderItem}
+            windowSize={5}
+            maxToRenderPerBatch={8}
+            removeClippedSubviews={true}
+            contentContainerStyle={styles.listContent}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => fetchFeed(true)}
+                colors={[NDMU_COLORS.primary]}
+              />
+            }
+            ListEmptyComponent={
+              <View style={styles.center}>
+                <Text style={styles.emptyTitle}>No matching items found</Text>
+                <Text style={styles.emptySub}>Try another department, condition, or rating filter.</Text>
+              </View>
+            }
+          />
+        </FadeInView>
       )}
     </View>
   );

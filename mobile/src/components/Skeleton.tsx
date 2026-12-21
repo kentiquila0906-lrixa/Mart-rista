@@ -1,7 +1,9 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { Animated, Dimensions, Easing, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
 import { useTheme } from '../theme/ThemeContext';
+
+const SCREEN_WIDTH = Dimensions.get('window').width;
 
 interface BoxProps {
   width?: number | `${number}%`;
@@ -10,6 +12,10 @@ interface BoxProps {
   style?: StyleProp<ViewStyle>;
 }
 
+/**
+ * Shimmering skeleton placeholder block.
+ * Sweeps a translucent light highlight across the surface cleanly on low-end devices.
+ */
 export const SkeletonBox: React.FC<BoxProps> = ({
   width = '100%',
   height,
@@ -17,41 +23,68 @@ export const SkeletonBox: React.FC<BoxProps> = ({
   style,
 }) => {
   const { isDark } = useTheme();
-  const opacity = useRef(new Animated.Value(0.45)).current;
+  const translateX = useRef(new Animated.Value(-SCREEN_WIDTH)).current;
 
   useEffect(() => {
     const anim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacity, {
-          toValue: 0.9,
-          duration: 650,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 0.45,
-          duration: 650,
-          useNativeDriver: true,
-        }),
-      ])
+      Animated.timing(translateX, {
+        toValue: SCREEN_WIDTH,
+        duration: 1150,
+        easing: Easing.inOut(Easing.ease),
+        useNativeDriver: true,
+      })
     );
     anim.start();
     return () => anim.stop();
-  }, [opacity]);
+  }, [translateX]);
 
   return (
-    <Animated.View
+    <View
       style={[
         {
           width,
           height,
           borderRadius: radius,
-          backgroundColor: isDark ? '#24352C' : '#E2E8E4',
-          opacity,
+          backgroundColor: isDark ? '#1F2F27' : '#E3E9E5',
+          overflow: 'hidden',
         },
         style,
       ]}
-    />
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            width: '55%',
+            backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.55)',
+            transform: [{ translateX }, { skewX: '-18deg' }],
+          },
+        ]}
+      />
+    </View>
   );
+};
+
+/**
+ * Smooth Fade-In container paired with Shimmer skeletons (Shimmer -> Fade transition).
+ */
+export const FadeInView: React.FC<{ children: React.ReactNode; style?: StyleProp<ViewStyle> }> = ({
+  children,
+  style,
+}) => {
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(opacity, {
+      toValue: 1,
+      duration: 240,
+      easing: Easing.out(Easing.ease),
+      useNativeDriver: true,
+    }).start();
+  }, [opacity]);
+
+  return <Animated.View style={[{ flex: 1, opacity }, style]}>{children}</Animated.View>;
 };
 
 export const CatalogSkeleton: React.FC = () => {

@@ -4,6 +4,7 @@ import {
   BackHandler,
   FlatList,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Socket } from 'socket.io-client';
 import { BackButton } from '../components/BackButton';
@@ -43,7 +45,9 @@ export const ChatScreen: React.FC<Props> = ({
   onNotify,
 }) => {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [loading, setLoading] = useState(true);
   const [input, setInput] = useState('');
   const [warningText, setWarningText] = useState<string | null>(null);
@@ -353,6 +357,20 @@ export const ChatScreen: React.FC<Props> = ({
   const isBlocked = isBlockedByMe || isBlockedByPeer;
 
   useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s1 = Keyboard.addListener(showEvt, () => {
+      setKeyboardVisible(true);
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
+    });
+    const s2 = Keyboard.addListener(hideEvt, () => setKeyboardVisible(false));
+    return () => {
+      s1.remove();
+      s2.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!menuOpen) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       setMenuOpen(false);
@@ -480,8 +498,8 @@ export const ChatScreen: React.FC<Props> = ({
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 60 : 24}
+      behavior="padding"
+      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 12 : insets.top + 28}
     >
       <View
         style={[
@@ -659,7 +677,11 @@ export const ChatScreen: React.FC<Props> = ({
         <View
           style={[
             styles.composer,
-            { backgroundColor: colors.surface, borderTopColor: colors.border },
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+              paddingBottom: keyboardVisible ? 12 : 10,
+            },
           ]}
         >
           <TextInput

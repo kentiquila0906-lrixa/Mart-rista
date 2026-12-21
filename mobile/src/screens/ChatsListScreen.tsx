@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ChatsListSkeleton } from '../components/Skeleton';
+import { ChatsListSkeleton, FadeInView } from '../components/Skeleton';
 import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
 import { NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
@@ -203,30 +203,32 @@ export const ChatsListScreen: React.FC<Props> = ({
       <View style={[styles.titleBar, { borderBottomColor: colors.border }]}>
         <Text style={[styles.screenTitle, { color: colors.textPrimary }]}>Messages</Text>
       </View>
-      <FlatList
-        data={rooms}
-        keyExtractor={(r) => r.room_id}
-        renderItem={renderRoom}
-        windowSize={5}
-        maxToRenderPerBatch={8}
-        removeClippedSubviews={true}
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => loadRooms(true)}
-            colors={[colors.primary]}
-          />
-        }
-        ListEmptyComponent={
-          <View style={styles.center}>
-            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No conversations yet</Text>
-            <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-              Open any listing in the catalog and tap "Message Seller" to start chatting.
-            </Text>
-          </View>
-        }
-      />
+      <FadeInView>
+        <FlatList
+          data={rooms}
+          keyExtractor={(r) => r.room_id}
+          renderItem={renderRoom}
+          windowSize={5}
+          maxToRenderPerBatch={8}
+          removeClippedSubviews={true}
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadRooms(true)}
+              colors={[colors.primary]}
+            />
+          }
+          ListEmptyComponent={
+            <View style={styles.center}>
+              <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No conversations yet</Text>
+              <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+                Open any listing in the catalog and tap "Message Seller" to start chatting.
+              </Text>
+            </View>
+          }
+        />
+      </FadeInView>
     </View>
   );
 };

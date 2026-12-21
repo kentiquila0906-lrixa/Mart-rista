@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BackButton } from '../components/BackButton';
 import { ImageViewerModal } from '../components/ImageViewerModal';
 import { ListingCard } from '../components/ListingCard';
-import { ProfileSkeleton } from '../components/Skeleton';
+import { FadeInView, ProfileSkeleton } from '../components/Skeleton';
 import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
 import { NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
@@ -163,92 +163,96 @@ export const UserProfileScreen: React.FC<Props> = ({
           </Text>
         </View>
       ) : activeTab === 'listings' ? (
-        <FlatList
-          data={listings}
-          keyExtractor={(item) => item.listing_id}
-          windowSize={5}
-          maxToRenderPerBatch={8}
-          removeClippedSubviews={true}
-          contentContainerStyle={styles.listContent}
-          ListHeaderComponent={headerSection ?? undefined}
-          renderItem={({ item }) => (
-            <ListingCard item={item} onPress={(it) => onOpenListing(it.listing_id)} />
-          )}
-          ListEmptyComponent={
-            <View style={styles.emptyWrap}>
-              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                This student has no active listings right now.
-              </Text>
-            </View>
-          }
-        />
-      ) : (
-        <FlatList
-          data={reviews}
-          keyExtractor={(item) => item.rating_id}
-          windowSize={5}
-          maxToRenderPerBatch={8}
-          removeClippedSubviews={true}
-          contentContainerStyle={styles.listContent}
-          ListHeaderComponent={headerSection ?? undefined}
-          renderItem={({ item }) => (
-            <View
-              style={[
-                styles.reviewCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <View style={styles.reviewTop}>
-                <Text style={[styles.reviewerName, { color: colors.textPrimary }]}>
-                  {item.reviewer_name}
+        <FadeInView>
+          <FlatList
+            data={listings}
+            keyExtractor={(item) => item.listing_id}
+            windowSize={5}
+            maxToRenderPerBatch={8}
+            removeClippedSubviews={true}
+            contentContainerStyle={styles.listContent}
+            ListHeaderComponent={headerSection ?? undefined}
+            renderItem={({ item }) => (
+              <ListingCard item={item} onPress={(it) => onOpenListing(it.listing_id)} />
+            )}
+            ListEmptyComponent={
+              <View style={styles.emptyWrap}>
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  This student has no active listings right now.
                 </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  {item.is_followup ? (
-                    <View style={[styles.followupChip, { backgroundColor: colors.primarySoft }]}>
-                      <Text style={[styles.followupText, { color: colors.primary }]}>Follow-Up</Text>
-                    </View>
-                  ) : null}
-                  <Text style={[styles.reviewScore, { color: colors.gold }]}>★ {item.score}.0</Text>
-                </View>
               </View>
-              <Text style={[styles.reviewItemTitle, { color: colors.textMuted }]}>
-                Item: {item.listing_title}
-              </Text>
-              {item.comment ? (
-                <Text style={[styles.reviewComment, { color: colors.textSecondary }]}>
-                  {item.comment}
+            }
+          />
+        </FadeInView>
+      ) : (
+        <FadeInView>
+          <FlatList
+            data={reviews}
+            keyExtractor={(item) => item.rating_id}
+            windowSize={5}
+            maxToRenderPerBatch={8}
+            removeClippedSubviews={true}
+            contentContainerStyle={styles.listContent}
+            ListHeaderComponent={headerSection ?? undefined}
+            renderItem={({ item }) => (
+              <View
+                style={[
+                  styles.reviewCard,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.reviewTop}>
+                  <Text style={[styles.reviewerName, { color: colors.textPrimary }]}>
+                    {item.reviewer_name}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    {item.is_followup ? (
+                      <View style={[styles.followupChip, { backgroundColor: colors.primarySoft }]}>
+                        <Text style={[styles.followupText, { color: colors.primary }]}>Follow-Up</Text>
+                      </View>
+                    ) : null}
+                    <Text style={[styles.reviewScore, { color: colors.gold }]}>★ {item.score}.0</Text>
+                  </View>
+                </View>
+                <Text style={[styles.reviewItemTitle, { color: colors.textMuted }]}>
+                  Item: {item.listing_title}
                 </Text>
-              ) : null}
-              {item.image_urls && item.image_urls.length > 0 ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={{ marginTop: 8 }}
-                  contentContainerStyle={{ gap: 8 }}
-                >
-                  {item.image_urls.map((uri, idx) => (
-                    <Pressable
-                      key={`${uri}-${idx}`}
-                      onPress={() => {
-                        setViewerImages(item.image_urls);
-                        setViewerIndex(idx);
-                      }}
-                    >
-                      <Image source={{ uri }} style={styles.reviewThumb} resizeMode="cover" />
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              ) : null}
-            </View>
-          )}
-          ListEmptyComponent={
-            <View style={styles.emptyWrap}>
-              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                No peer reviews yet.
-              </Text>
-            </View>
-          }
-        />
+                {item.comment ? (
+                  <Text style={[styles.reviewComment, { color: colors.textSecondary }]}>
+                    {item.comment}
+                  </Text>
+                ) : null}
+                {item.image_urls && item.image_urls.length > 0 ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={{ marginTop: 8 }}
+                    contentContainerStyle={{ gap: 8 }}
+                  >
+                    {item.image_urls.map((uri, idx) => (
+                      <Pressable
+                        key={`${uri}-${idx}`}
+                        onPress={() => {
+                          setViewerImages(item.image_urls);
+                          setViewerIndex(idx);
+                        }}
+                      >
+                        <Image source={{ uri }} style={styles.reviewThumb} resizeMode="cover" />
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                ) : null}
+              </View>
+            )}
+            ListEmptyComponent={
+              <View style={styles.emptyWrap}>
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  No peer reviews yet.
+                </Text>
+              </View>
+            }
+          />
+        </FadeInView>
       )}
 
       <ImageViewerModal

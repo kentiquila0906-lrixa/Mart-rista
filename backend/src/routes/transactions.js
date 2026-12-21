@@ -86,7 +86,7 @@ router.post('/', async (req, res, next) => {
     await client.query('BEGIN');
 
     const listingRes = await client.query(
-      `SELECT listing_id, seller_id, status
+      `SELECT listing_id, seller_id, status, quantity
        FROM listings
        WHERE listing_id = $1
        FOR UPDATE`,
@@ -103,11 +103,24 @@ router.post('/', async (req, res, next) => {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'Sellers cannot purchase their own listing.' });
     }
-    if (listing.status !== 'available') {
+    if (listing.status !== 'available' || Number(listing.quantity ?? 1) <= 0) {
       await client.query('ROLLBACK');
-      return res.status(409).json({ error: `Listing is currently ${listing.status} and cannot be reserved.` });
+      return res.status(409).json({ error: `Listing is currently ${listing.status} or out of stock.` });
     }
 
+    // Prevent the same buyer from opening duplicate pending transactions on the same listing
+    const dupRes = await client.query(
+      `SELECT transaction_id FROM transactions
+       WHERE listing_id = $1 AND buyer_id = $2 AND status = 'pending'
+       LIMIT 1`,
+      [listing_id, req.user.user_id]
+    );
+    if (dupRes.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'You already have a pending meetup transaction for this listing.' });
+    }
+
+    // Listing stays 'available' in catalog & seller's Listings until stock reaches 0 or seller removes it
     const txRes = await client.query(
       `INSERT INTO transactions (listing_id, buyer_id, seller_id, meetup_zone, payment_mode)
        VALUES ($1, $2, $3, $4, $5)
@@ -116,7 +129,6 @@ router.post('/', async (req, res, next) => {
       [listing_id, req.user.user_id, listing.seller_id, meetup_zone, payment_mode]
     );
 
-    await client.query(`UPDATE listings SET status = 'reserved' WHERE listing_id = $1`, [listing_id]);
     await client.query('COMMIT');
 
     return res.status(201).json({ transaction: txRes.rows[0] });
@@ -184,7 +196,21 @@ router.patch('/:id/confirm', async (req, res, next) => {
     );
 
     if (bothConfirmed) {
-      await client.query(`UPDATE listings SET status = 'sold' WHERE listing_id = $1`, [tx.listing_id]);
+      const stockRes = await client.query(
+        `SELECT status, quantity FROM listings WHERE listing_id = $1 FOR UPDATE`,
+        [tx.listing_id]
+      );
+      const currentListing = stockRes.rows[0];
+      if (!currentListing || currentListing.status === 'removed' || Number(currentListing.quantity ?? 0) <= 0) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'This item is out of stock or no longer available.' });
+      }
+      const nextQty = Math.max(Number(currentListing.quantity) - 1, 0);
+      const nextListingStatus = nextQty <= 0 ? 'sold' : 'available';
+      await client.query(
+        `UPDATE listings SET quantity = $1, status = $2 WHERE listing_id = $3`,
+        [nextQty, nextListingStatus, tx.listing_id]
+      );
     }
 
     await client.query('COMMIT');
@@ -248,7 +274,12 @@ router.patch('/:id/cancel', async (req, res, next) => {
       `UPDATE transactions SET status = 'cancelled' WHERE transaction_id = $1 RETURNING *`,
       [tx.transaction_id]
     );
-    await client.query(`UPDATE listings SET status = 'available' WHERE listing_id = $1`, [tx.listing_id]);
+    await client.query(
+      `UPDATE listings
+       SET status = 'available'
+       WHERE listing_id = $1 AND status = 'reserved' AND quantity > 0`,
+      [tx.listing_id]
+    );
     await client.query('COMMIT');
 
     return res.json({ transaction: updated.rows[0] });
