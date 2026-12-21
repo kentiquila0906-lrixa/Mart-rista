@@ -230,6 +230,7 @@ const AppShell: React.FC = () => {
                 authToken={authToken}
                 currentUser={currentUser}
                 onBack={popScreen}
+                onUserUpdated={(updatedUser) => setCurrentUser(updatedUser)}
                 onNotify={showToast}
                 onSignOut={handleSignOut}
               />

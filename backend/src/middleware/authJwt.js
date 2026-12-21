@@ -44,6 +44,7 @@ async function resolveAuthenticatedUser(token) {
             u.program_course, u.year_level, u.college_id, u.role,
             u.credibility_score::float AS credibility_score,
             u.account_status, u.verification_status,
+            u.qr_ph_image_url,
             (u.password_hash IS NOT NULL) AS has_password,
             col.college_code
      FROM users u

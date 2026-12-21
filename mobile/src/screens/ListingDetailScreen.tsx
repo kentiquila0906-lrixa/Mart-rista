@@ -67,7 +67,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
   const [ratingComment, setRatingComment] = useState('');
   const [reviewImages, setReviewImages] = useState<string[]>([]);
   const [heroIndex, setHeroIndex] = useState(0);
-  const [viewerOpen, setViewerOpen] = useState(false);
+  const [viewerImages, setViewerImages] = useState<string[]>([]);
   const [viewerInitialIndex, setViewerInitialIndex] = useState(0);
   const [busy, setBusy] = useState(false);
 
@@ -284,7 +284,7 @@ export const ListingDetailScreen: React.FC<Props> = ({
                   key={`${uri}-${idx}`}
                   onPress={() => {
                     setViewerInitialIndex(idx);
-                    setViewerOpen(true);
+                    setViewerImages(galleryImages);
                   }}
                 >
                   <Image
@@ -327,10 +327,10 @@ export const ListingDetailScreen: React.FC<Props> = ({
       </View>
 
       <ImageViewerModal
-        visible={viewerOpen}
-        images={galleryImages}
+        visible={viewerImages.length > 0}
+        images={viewerImages}
         initialIndex={viewerInitialIndex}
-        onClose={() => setViewerOpen(false)}
+        onClose={() => setViewerImages([])}
       />
 
       <View
@@ -522,9 +522,40 @@ export const ListingDetailScreen: React.FC<Props> = ({
                 <Text style={[styles.qrInfoTitle, { color: colors.gold }]}>
                   QR Ph Direct Transfer (GCash / Maya)
                 </Text>
-                <Text style={[styles.qrInfoBody, { color: colors.textSecondary }]}>
-                  Scan the seller's personal QR Ph code in person during the campus meetup. Mart-rista never holds escrow funds.
-                </Text>
+                {listing.seller_qr_ph_url ? (
+                  <Pressable
+                    onPress={() => {
+                      setViewerInitialIndex(0);
+                      setViewerImages([listing.seller_qr_ph_url!]);
+                    }}
+                    style={{ alignItems: 'center', marginTop: 10 }}
+                  >
+                    <Image
+                      source={{ uri: listing.seller_qr_ph_url }}
+                      style={{
+                        width: 180,
+                        height: 180,
+                        borderRadius: NDMU_RADIUS.sm,
+                        backgroundColor: '#FFFFFF',
+                      }}
+                      resizeMode="contain"
+                    />
+                    <Text
+                      style={{
+                        color: colors.gold,
+                        fontSize: 11,
+                        fontWeight: '700',
+                        marginTop: 6,
+                      }}
+                    >
+                      Tap QR Ph code to expand for GCash / Maya scanning
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Text style={[styles.qrInfoBody, { color: colors.textSecondary }]}>
+                    Seller has not uploaded a QR Ph code yet. Scan their personal QR Ph code in person during the campus meetup. Mart-rista never holds escrow funds.
+                  </Text>
+                )}
               </View>
             ) : null}
 
@@ -553,6 +584,32 @@ export const ListingDetailScreen: React.FC<Props> = ({
               Buyer Confirmed: {activeTx.buyer_confirmed ? 'Yes' : 'Pending'} | Seller Confirmed:{' '}
               {activeTx.seller_confirmed ? 'Yes' : 'Pending'}
             </Text>
+
+            {activeTx.payment_mode === 'QR Ph' && listing.seller_qr_ph_url && activeTx.status === 'pending' ? (
+              <Pressable
+                onPress={() => {
+                  setViewerInitialIndex(0);
+                  setViewerImages([listing.seller_qr_ph_url!]);
+                }}
+                style={[
+                  styles.qrInfoBox,
+                  {
+                    backgroundColor: colors.goldSoft,
+                    borderColor: colors.goldBorder,
+                    alignItems: 'center',
+                  },
+                ]}
+              >
+                <Text style={[styles.qrInfoTitle, { color: colors.gold, marginBottom: 8 }]}>
+                  Seller QR Ph Code (Tap to Expand)
+                </Text>
+                <Image
+                  source={{ uri: listing.seller_qr_ph_url }}
+                  style={{ width: 170, height: 170, borderRadius: 8, backgroundColor: '#FFFFFF' }}
+                  resizeMode="contain"
+                />
+              </Pressable>
+            ) : null}
 
             {activeTx.status === 'pending' ? (
               <Pressable

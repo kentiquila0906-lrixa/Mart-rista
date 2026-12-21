@@ -38,6 +38,7 @@ async function main() {
       await runSqlFile('009_roles_and_subject_tags.sql');
       await runSqlFile('010_listing_dept_qty_and_soft_remove.sql');
       await runSqlFile('011_multi_images_and_reviews.sql');
+      await runSqlFile('012_user_qr_ph.sql');
     }
     if (mode === 'seed' || mode === 'all') {
       await runSqlFile('002_seed_ndmu.sql');

@@ -477,4 +477,36 @@ router.get('/me', requireAuth, (req, res) => {
   return res.json({ user: req.user });
 });
 
+const qrPhSchema = z.object({
+  qr_ph_image_url: z
+    .string()
+    .trim()
+    .url()
+    .max(500)
+    .refine(
+      (url) => url.startsWith('https://res.cloudinary.com/'),
+      'QR Ph image must be a valid Cloudinary HTTPS URL.'
+    )
+    .nullable(),
+});
+
+router.patch('/qr-ph', requireAuth, async (req, res, next) => {
+  try {
+    const parsed = qrPhSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid QR Ph payload.' });
+    }
+    await query(`UPDATE users SET qr_ph_image_url = $1 WHERE user_id = $2`, [
+      parsed.data.qr_ph_image_url,
+      req.user.user_id,
+    ]);
+    return res.json({
+      updated: true,
+      qr_ph_image_url: parsed.data.qr_ph_image_url,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 module.exports = router;

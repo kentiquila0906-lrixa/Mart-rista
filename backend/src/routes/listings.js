@@ -238,6 +238,7 @@ router.get('/:id', async (req, res, next) => {
               l.updated_at,
               u.full_name AS seller_name,
               u.credibility_score::float AS credibility_score,
+              u.qr_ph_image_url AS seller_qr_ph_url,
               c.course_code,
               c.course_title,
               col.college_code

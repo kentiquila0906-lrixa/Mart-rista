@@ -30,6 +30,7 @@ export interface DevUser {
   account_status: 'active' | 'warned' | 'suspended';
   verification_status?: 'verified' | 'pending_admin';
   has_password?: boolean;
+  qr_ph_image_url?: string | null;
   college_code: CollegeCode | null;
 }
 
@@ -58,6 +59,7 @@ export interface ListingDetail extends ListingSummary {
   course_id: string | null;
   course_title?: string | null;
   seller_name: string;
+  seller_qr_ph_url?: string | null;
   status: string;
 }
 

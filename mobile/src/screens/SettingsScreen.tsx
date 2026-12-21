@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,10 +9,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { BackButton } from '../components/BackButton';
 import { ToastTone } from '../components/ToastBanner';
 import { api } from '../services/api';
+import { compressAndUploadImage } from '../services/cloudinary';
 import { NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
 import { ThemeMode, useTheme } from '../theme/ThemeContext';
 import { DevUser } from '../types';
@@ -20,6 +23,7 @@ interface Props {
   authToken: string;
   currentUser: DevUser;
   onBack: () => void;
+  onUserUpdated?: (user: DevUser) => void;
   onNotify: (message: string, tone?: ToastTone) => void;
   onSignOut: () => void;
 }
@@ -42,12 +46,16 @@ export const SettingsScreen: React.FC<Props> = ({
   authToken,
   currentUser,
   onBack,
+  onUserUpdated,
   onNotify,
   onSignOut,
 }) => {
   const { colors, mode, setMode } = useTheme();
   const [pwOpen, setPwOpen] = useState(false);
   const [blocksOpen, setBlocksOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrUrl, setQrUrl] = useState<string | null>(currentUser.qr_ph_image_url || null);
+  const [qrBusy, setQrBusy] = useState(false);
   const [blockedUsers, setBlockedUsers] = useState<BlockedUserItem[]>([]);
   const [loadingBlocks, setLoadingBlocks] = useState(false);
 
@@ -80,6 +88,47 @@ export const SettingsScreen: React.FC<Props> = ({
       onNotify(`Unblocked ${user.full_name}.`, 'success');
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Could not unblock user.', 'error');
+    }
+  };
+
+  const handleUploadQrPh = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      onNotify('Please allow photo access to upload your QR Ph code.', 'error');
+      return;
+    }
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 0.9,
+    });
+    if (picked.canceled || !picked.assets[0]?.uri) return;
+
+    setQrBusy(true);
+    try {
+      const uploaded = await compressAndUploadImage(picked.assets[0].uri, authToken);
+      await api.updateQrPh(uploaded, authToken);
+      setQrUrl(uploaded);
+      onUserUpdated?.({ ...currentUser, qr_ph_image_url: uploaded });
+      onNotify('Your QR Ph code is now saved for campus meetups!', 'success');
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : 'Could not upload QR Ph code.', 'error');
+    } finally {
+      setQrBusy(false);
+    }
+  };
+
+  const handleRemoveQrPh = async () => {
+    setQrBusy(true);
+    try {
+      await api.updateQrPh(null, authToken);
+      setQrUrl(null);
+      onUserUpdated?.({ ...currentUser, qr_ph_image_url: null });
+      onNotify('QR Ph code removed.', 'info');
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : 'Could not remove QR Ph code.', 'error');
+    } finally {
+      setQrBusy(false);
     }
   };
 
@@ -159,6 +208,92 @@ export const SettingsScreen: React.FC<Props> = ({
               <Text style={[styles.infoValue, { color: colors.textPrimary }]}>
                 {[currentUser.program_course, currentUser.year_level].filter(Boolean).join(' • ')}
               </Text>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Seller QR Ph Code (GCash / Maya P2P Settlement) */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Pressable
+            onPress={() => setQrOpen((prev) => !prev)}
+            style={styles.dropdownHeader}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.sectionTitle, { color: colors.primary }]}>
+                My QR Ph Code (GCash / Maya)
+              </Text>
+              <Text style={[styles.subText, { color: colors.textSecondary, marginTop: 2 }]}>
+                {qrUrl
+                  ? 'Active — buyers can scan your QR Ph during campus meetups.'
+                  : 'Upload your personal QR Ph image for 0% commission P2P transfers.'}
+              </Text>
+            </View>
+            <Ionicons
+              name={qrOpen ? 'chevron-up' : 'chevron-down'}
+              size={18}
+              color={colors.textSecondary}
+            />
+          </Pressable>
+
+          {qrOpen ? (
+            <View style={{ marginTop: 12 }}>
+              {qrUrl ? (
+                <Image
+                  source={{ uri: qrUrl }}
+                  style={{
+                    width: 190,
+                    height: 190,
+                    borderRadius: NDMU_RADIUS.md,
+                    alignSelf: 'center',
+                    borderWidth: 1,
+                    borderColor: colors.goldBorder,
+                    marginBottom: 12,
+                  }}
+                  resizeMode="contain"
+                />
+              ) : null}
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Pressable
+                  onPress={handleUploadQrPh}
+                  disabled={qrBusy}
+                  style={[
+                    styles.primaryBtn,
+                    { flex: 1, marginTop: 0, backgroundColor: colors.primary },
+                    qrBusy && { opacity: 0.55 },
+                  ]}
+                >
+                  {qrBusy ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.primaryBtnText}>
+                      {qrUrl ? 'Replace QR Ph' : 'Upload QR Ph'}
+                    </Text>
+                  )}
+                </Pressable>
+                {qrUrl ? (
+                  <Pressable
+                    onPress={handleRemoveQrPh}
+                    disabled={qrBusy}
+                    style={{
+                      paddingHorizontal: 14,
+                      justifyContent: 'center',
+                      borderRadius: NDMU_RADIUS.sm,
+                      backgroundColor: colors.dangerBg,
+                      borderWidth: 1,
+                      borderColor: colors.dangerBorder,
+                    }}
+                  >
+                    <Text style={{ color: colors.dangerText, fontWeight: '700', fontSize: 12 }}>
+                      Remove
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
           ) : null}
         </View>

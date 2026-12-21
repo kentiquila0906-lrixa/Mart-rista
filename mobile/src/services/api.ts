@@ -97,6 +97,13 @@ export const api = {
 
   getMe: (token: string) => request<{ user: DevUser }>('/api/auth/me', {}, token),
 
+  updateQrPh: (qrPhImageUrl: string | null, token: string) =>
+    request<{ updated: boolean; qr_ph_image_url: string | null }>(
+      '/api/auth/qr-ph',
+      { method: 'PATCH', body: JSON.stringify({ qr_ph_image_url: qrPhImageUrl }) },
+      token
+    ),
+
   getColleges: () => request<{ colleges: College[] }>('/api/academic/colleges'),
 
   getCourses: (collegeCode?: CollegeCode) => {
