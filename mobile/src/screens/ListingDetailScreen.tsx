@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { BackButton } from '../components/BackButton';
+import { CampusMapCard } from '../components/CampusMapCard';
 import { ImageViewerModal } from '../components/ImageViewerModal';
 import { FadeInView, ListingDetailSkeleton } from '../components/Skeleton';
 import { ToastTone } from '../components/ToastBanner';
@@ -538,6 +539,10 @@ export const ListingDetailScreen: React.FC<Props> = ({
               </View>
             ) : null}
 
+            <CampusMapCard
+              selectedZone={isCustomZone ? customZoneText.trim() || 'Custom On-Campus' : meetupZone}
+            />
+
             <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Payment Mode</Text>
             <View style={styles.chipWrap}>
               {PAYMENT_MODES.map((mode) => {
@@ -639,6 +644,8 @@ export const ListingDetailScreen: React.FC<Props> = ({
               Buyer Confirmed: {activeTx.buyer_confirmed ? 'Yes' : 'Pending'} | Seller Confirmed:{' '}
               {activeTx.seller_confirmed ? 'Yes' : 'Pending'}
             </Text>
+
+            <CampusMapCard selectedZone={activeTx.meetup_zone} />
 
             {activeTx.payment_mode === 'QR Ph' && listing.seller_qr_ph_url && activeTx.status === 'pending' ? (
               <Pressable

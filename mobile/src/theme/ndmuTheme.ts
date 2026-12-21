@@ -49,6 +49,7 @@ export const MEETUP_ZONES = [
   'Main Gate - Alunan Ave',
   'Doherty Gate - Alunan Ave',
   'Pantua Gate - Pantua',
+  'Sukayan Gate',
   'CBGA Canteen',
   'Creegan Canteen',
   'Main Canteen',
@@ -56,4 +57,17 @@ export const MEETUP_ZONES = [
   'BRC Hall',
   'Gymnasium',
 ] as const;
+
+export const MEETUP_ZONE_COORDS: Record<string, { x: `${number}%`; y: `${number}%` }> = {
+  'Main Gate - Alunan Ave': { x: '23%', y: '6%' },
+  'Doherty Gate - Alunan Ave': { x: '56%', y: '6%' },
+  'Sukayan Gate': { x: '6%', y: '21%' },
+  'Pantua Gate - Pantua': { x: '61%', y: '92%' },
+  'Main Canteen': { x: '33%', y: '19%' },
+  'CBGA Canteen': { x: '91%', y: '19%' },
+  'Creegan Canteen': { x: '41%', y: '75%' },
+  'BRC Hall': { x: '38%', y: '29%' },
+  'SMC Hall': { x: '66%', y: '51%' },
+  Gymnasium: { x: '56%', y: '74%' },
+};
 export const PAYMENT_MODES = ['Cash on Meetup', 'QR Ph'] as const;

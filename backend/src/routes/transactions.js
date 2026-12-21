@@ -10,6 +10,7 @@ const MEETUP_ZONES = [
   'Main Gate - Alunan Ave',
   'Doherty Gate - Alunan Ave',
   'Pantua Gate - Pantua',
+  'Sukayan Gate',
   'CBGA Canteen',
   'Creegan Canteen',
   'Main Canteen',

@@ -52,8 +52,8 @@ To refresh their `.png` images for Word, open each `.drawio` file in **draw.io**
 
 All legacy generic zones (`Library Lobby`, `Main Gate Guardhouse`, `Student Center` / `Student Centre`) have been **removed** from the live system, Neon database, and `.drawio` figures (`figure-07`, `figure-11`, `figure-17`).
 
-**Official NDMU Campus Meetup Locations (9 Presets + Custom On-Campus):**
-- **Gates:** `Main Gate - Alunan Ave`, `Doherty Gate - Alunan Ave`, `Pantua Gate - Pantua`
+**Official NDMU Campus Meetup Locations (10 Presets + Custom On-Campus):**
+- **Gates:** `Main Gate - Alunan Ave`, `Doherty Gate - Alunan Ave`, `Pantua Gate - Pantua`, `Sukayan Gate`
 - **Canteens:** `CBGA Canteen`, `Creegan Canteen`, `Main Canteen`
 - **Halls & Gym:** `SMC Hall`, `BRC Hall`, `Gymnasium`
 - **Custom:** `Custom (Strictly On-Campus NDMU Only)`
@@ -61,8 +61,8 @@ All legacy generic zones (`Library Lobby`, `Main Gate Guardhouse`, `Student Cent
 ### Exact `.docx` Locations to Update (10 Spots)
 Use **Ctrl+H (Find & Replace)** in Word or update these specific paragraphs:
 - **`L115`, `L132`, `L151`, `L229`, `L312`, `L323`, `L341`, `L357`** — Replace any mention of `(Library Lobby, Main Gate Guardhouse, Student Center)` or `(NDMU Library Lobby and Main Gate Guardhouse)` with:
-  > **official NDMU campus locations (Main Gate - Alunan Ave, Doherty Gate - Alunan Ave, Pantua Gate - Pantua, CBGA Canteen, Creegan Canteen, Main Canteen, SMC Hall, BRC Hall, Gymnasium, or a custom on-campus location strictly within NDMU premises)**
+  > **official NDMU campus locations (Main Gate - Alunan Ave, Doherty Gate - Alunan Ave, Pantua Gate - Pantua, Sukayan Gate, CBGA Canteen, Creegan Canteen, Main Canteen, SMC Hall, BRC Hall, Gymnasium, or a custom on-campus location strictly within NDMU premises)**
 - **`L201` (Scope of the Study — Meetup Locations)** — Replace with:
-  > Other safe trading methods have been implemented by confining physical item handoffs strictly to official Notre Dame of Marbel University campus locations: Main Gate - Alunan Ave, Doherty Gate - Alunan Ave, Pantua Gate - Pantua, CBGA Canteen, Creegan Canteen, Main Canteen, SMC Hall, BRC Hall, Gymnasium, or a user-specified custom location strictly limited to NDMU campus premises.
+  > Other safe trading methods have been implemented by confining physical item handoffs strictly to official Notre Dame of Marbel University campus locations: Main Gate - Alunan Ave, Doherty Gate - Alunan Ave, Pantua Gate - Pantua, Sukayan Gate, CBGA Canteen, Creegan Canteen, Main Canteen, SMC Hall, BRC Hall, Gymnasium, or a user-specified custom location strictly limited to NDMU campus premises.
 - **`L624` (Table 7 — Transactions Data Dictionary `meetup_zone` row)** — Change `VARCHAR(100)` / `NDMU preset (Library Lobby and Main Gate Guardhouse)` to:
   > `VARCHAR(120)` — Official NDMU campus meetup preset (Alunan/Pantua Gates, CBGA/Creegan/Main Canteens, SMC/BRC Halls, Gymnasium) or custom on-campus location.
