@@ -6,8 +6,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from app.services.db import get_db_connection
-from app.services.gemini_service import format_pgvector, generate_embedding
+from app.services.db import format_pgvector, get_db_connection
+from app.services.gemini_service import generate_embedding
 
 LISTINGS: list[dict] = [
     # CEAC (Engineering, Architecture, Computing) — 10 items
