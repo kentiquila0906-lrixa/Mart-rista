@@ -135,12 +135,15 @@ def semantic_search(payload: SearchRequest) -> SearchResponse:
     query_vector = generate_embedding(payload.query, is_query=True)
     vector_literal = format_pgvector(query_vector)
 
+    MIN_SIMILARITY = 0.40
+
     where_clauses = [
         "l.status = 'available'",
         "l.embedding_vector IS NOT NULL",
         "u.account_status <> 'suspended'",
+        "(1 - (l.embedding_vector <=> %s::vector)) >= %s",
     ]
-    params: list[object] = [vector_literal]
+    params: list[object] = [vector_literal, vector_literal, MIN_SIMILARITY]
 
     if payload.college_code:
         where_clauses.append("col.college_code = %s")
