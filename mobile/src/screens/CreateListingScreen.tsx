@@ -105,13 +105,20 @@ export const CreateListingScreen: React.FC<Props> = ({
     }
   }, [editingListing]);
 
+  const selectedCollege = colleges.find((c) => c.college_id === selectedCollegeId);
+
+  const coursesForSelectedCollege = useMemo(() => {
+    if (!selectedCollege) return NDMU_COURSES;
+    return NDMU_COURSES.filter((c) => c.college === selectedCollege.college_code);
+  }, [selectedCollege]);
+
   const filteredCourses = useMemo(() => {
     const q = courseSearch.trim().toLowerCase();
-    if (!q) return NDMU_COURSES;
-    return NDMU_COURSES.filter(
+    if (!q) return coursesForSelectedCollege;
+    return coursesForSelectedCollege.filter(
       (c) => c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
     );
-  }, [courseSearch]);
+  }, [courseSearch, coursesForSelectedCollege]);
 
   const toggleCourse = (code: string) => {
     setSelectedCourses((prev) =>
@@ -119,7 +126,16 @@ export const CreateListingScreen: React.FC<Props> = ({
     );
   };
 
-  const selectedCollege = colleges.find((c) => c.college_id === selectedCollegeId);
+  const handleSelectCollege = (college: College | null) => {
+    setSelectedCollegeId(college ? college.college_id : null);
+    setCollegeOpen(false);
+    if (college) {
+      const allowedCodes = new Set(
+        NDMU_COURSES.filter((c) => c.college === college.college_code).map((c) => c.code)
+      );
+      setSelectedCourses((prev) => prev.filter((code) => allowedCodes.has(code)));
+    }
+  };
 
   const closeAllDropdowns = () => {
     setConditionOpen(false);
@@ -552,10 +568,7 @@ export const CreateListingScreen: React.FC<Props> = ({
             ]}
           >
             <Pressable
-              onPress={() => {
-                setSelectedCollegeId(null);
-                setCollegeOpen(false);
-              }}
+              onPress={() => handleSelectCollege(null)}
               style={[
                 styles.dropdownItem,
                 { borderBottomColor: colors.border },
@@ -580,10 +593,7 @@ export const CreateListingScreen: React.FC<Props> = ({
               return (
                 <Pressable
                   key={col.college_id}
-                  onPress={() => {
-                    setSelectedCollegeId(col.college_id);
-                    setCollegeOpen(false);
-                  }}
+                  onPress={() => handleSelectCollege(col)}
                   style={[
                     styles.dropdownItem,
                     { borderBottomColor: colors.border },
@@ -616,7 +626,9 @@ export const CreateListingScreen: React.FC<Props> = ({
           >
             <View style={[styles.coursePanelHeader, { borderBottomColor: colors.border }]}>
               <Text style={[styles.coursePanelHint, { color: colors.textSecondary }]}>
-                Pick one or more courses ({selectedCourses.length} selected)
+                {selectedCollege
+                  ? `${selectedCollege.college_code} courses (${selectedCourses.length} selected)`
+                  : `All NDMU courses (${selectedCourses.length} selected)`}
               </Text>
               <Pressable
                 onPress={() => {
