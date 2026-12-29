@@ -54,6 +54,7 @@ class SearchListingItem(BaseModel):
     seller_id: UUID
     credibility_score: float
     subject_tag: Optional[str] = None
+    course_tags: list[str] = Field(default_factory=list)
     course_code: Optional[str] = None
     college_code: Optional[str] = None
     similarity_score: float

@@ -61,18 +61,35 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
       try {
         let items: ListingSummary[] = [];
         if (debouncedQuery.length > 0) {
-          const res = await api.semanticSearch(
-            {
-              query: debouncedQuery,
-              college_code: selectedCollege,
-              condition_tag: selectedCondition,
-              min_rating: minRating,
-              limit: PAGE_LIMIT,
-              offset: 0,
-            },
-            authToken
-          );
-          items = res.results;
+          // Silently retry semantic search up to 2 extra times (3 attempts total) before reporting an error
+          let lastErr: unknown = null;
+          let succeeded = false;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              const res = await api.semanticSearch(
+                {
+                  query: debouncedQuery,
+                  college_code: selectedCollege,
+                  condition_tag: selectedCondition,
+                  min_rating: minRating,
+                  limit: PAGE_LIMIT,
+                  offset: 0,
+                },
+                authToken
+              );
+              items = res.results;
+              succeeded = true;
+              break;
+            } catch (err: unknown) {
+              lastErr = err;
+              if (attempt < 2) {
+                await new Promise((r) => setTimeout(r, 1200));
+              }
+            }
+          }
+          if (!succeeded) {
+            throw lastErr || new Error('Search error. Please try again.');
+          }
         } else {
           const res = await api.getListings(
             {
@@ -91,14 +108,18 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
         setIsOffline(false);
         onOfflineChange?.(false);
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : 'Unable to reach server.';
+        const rawMsg = err instanceof Error ? err.message : 'Unable to reach server.';
+        const friendlyMsg =
+          debouncedQuery.length > 0
+            ? 'Search error — could not complete your search. Please try again.'
+            : rawMsg;
         const cached = await loadCachedListings();
         if (cached.length > 0 && debouncedQuery.length === 0) {
           setListings(cached);
           setIsOffline(true);
           onOfflineChange?.(true);
         } else {
-          setErrorMsg(message);
+          setErrorMsg(friendlyMsg);
         }
       } finally {
         setLoading(false);
@@ -133,7 +154,7 @@ export const CatalogScreen: React.FC<Props> = ({ authToken, onOpenListing, onOff
           <TextInput
             value={searchInput}
             onChangeText={setSearchInput}
-            placeholder="Search items, books, snacks..."
+            placeholder="Search books, calculators, uniforms..."
             placeholderTextColor={colors.textMuted}
             style={[styles.searchInput, { color: colors.textPrimary }]}
             returnKeyType="search"

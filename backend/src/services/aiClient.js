@@ -1,6 +1,6 @@
 const AI_SERVICE_URL = (process.env.AI_SERVICE_URL || 'http://localhost:8000').replace(/\/$/, '');
 
-async function postToAiService(endpoint, payload, timeoutMs = 20000) {
+async function postToAiService(endpoint, payload, timeoutMs = 38000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 

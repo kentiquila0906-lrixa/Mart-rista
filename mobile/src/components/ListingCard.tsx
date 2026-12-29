@@ -36,12 +36,21 @@ export const ListingCard: React.FC<Props> = React.memo(({ item, onPress }) => {
               <Text style={styles.collegeBadgeText}>{item.college_code}</Text>
             </View>
           ) : null}
-          {item.subject_tag ? (
-            <View style={[styles.courseBadge, { backgroundColor: colors.primarySoft }]}>
-              <Text style={[styles.courseBadgeText, { color: colors.primary }]}>
-                {item.subject_tag}
-              </Text>
-            </View>
+          {item.course_tags && item.course_tags.length > 0 ? (
+            <>
+              {item.course_tags.slice(0, 2).map((code) => (
+                <View key={code} style={[styles.courseBadge, { backgroundColor: colors.primarySoft }]}>
+                  <Text style={[styles.courseBadgeText, { color: colors.primary }]}>{code}</Text>
+                </View>
+              ))}
+              {item.course_tags.length > 2 ? (
+                <View style={[styles.courseBadge, { backgroundColor: colors.primarySoft }]}>
+                  <Text style={[styles.courseBadgeText, { color: colors.primary }]}>
+                    +{item.course_tags.length - 2}
+                  </Text>
+                </View>
+              ) : null}
+            </>
           ) : null}
           <View style={[styles.conditionBadge, { backgroundColor: colors.background }]}>
             <Text style={[styles.conditionText, { color: colors.textSecondary }]}>
@@ -74,12 +83,6 @@ export const ListingCard: React.FC<Props> = React.memo(({ item, onPress }) => {
             </Text>
           </View>
         </View>
-
-        {typeof item.similarity_score === 'number' ? (
-          <Text style={[styles.matchText, { color: colors.textMuted }]}>
-            Semantic match: {Math.round(item.similarity_score * 100)}%
-          </Text>
-        ) : null}
       </View>
     </Pressable>
   );

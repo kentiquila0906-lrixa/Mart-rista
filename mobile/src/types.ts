@@ -45,6 +45,7 @@ export interface ListingSummary {
   seller_id: string;
   credibility_score: number;
   subject_tag?: string | null;
+  course_tags?: string[];
   college_id?: string | null;
   course_code?: string | null;
   college_code?: CollegeCode | null;

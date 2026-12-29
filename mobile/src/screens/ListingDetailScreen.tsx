@@ -350,13 +350,13 @@ export const ListingDetailScreen: React.FC<Props> = ({
               <Text style={styles.greenBadgeText}>{listing.college_code}</Text>
             </View>
           ) : null}
-          {listing.subject_tag ? (
-            <View style={[styles.softBadge, { backgroundColor: colors.primarySoft }]}>
-              <Text style={[styles.softBadgeText, { color: colors.textPrimary }]}>
-                {listing.subject_tag}
-              </Text>
-            </View>
-          ) : null}
+          {listing.course_tags && listing.course_tags.length > 0
+            ? listing.course_tags.map((code) => (
+                <View key={code} style={[styles.softBadge, { backgroundColor: colors.primarySoft }]}>
+                  <Text style={[styles.softBadgeText, { color: colors.primary }]}>{code}</Text>
+                </View>
+              ))
+            : null}
           <View style={[styles.softBadge, { backgroundColor: colors.background }]}>
             <Text style={[styles.softBadgeText, { color: colors.textSecondary }]}>
               {listing.condition_tag}

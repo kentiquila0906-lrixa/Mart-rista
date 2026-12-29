@@ -165,6 +165,7 @@ export const api = {
       college_id?: string | null;
       course_id?: string | null;
       subject_tag?: string | null;
+      course_tags?: string[];
       image_url?: string | null;
       image_urls?: string[];
     },
@@ -186,6 +187,7 @@ export const api = {
       condition_tag?: ConditionTag;
       college_id?: string | null;
       subject_tag?: string | null;
+      course_tags?: string[];
       image_url?: string | null;
       image_urls?: string[];
     },

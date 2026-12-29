@@ -54,6 +54,43 @@ def health_check() -> dict[str, str]:
     return {"status": "ok", "service": "ndmu-ai-semantic-engine"}
 
 
+NDMU_COURSE_NAMES: dict[str, str] = {
+    "BSACCTCY": "Bachelor of Science in Accountancy",
+    "BSMA": "Bachelor of Science in Management Accounting",
+    "BA-COMM": "Bachelor of Arts in Communication",
+    "BA-PHILO": "Bachelor of Arts in Philosophy",
+    "BA-POLSC": "Bachelor of Arts in Political Science",
+    "BA-PSYC": "Bachelor of Arts in Psychology",
+    "BPA": "Bachelor of Public Administration",
+    "BSBA(WS)-MM": "Bachelor of Science in Business Administration major in Marketing Management Weekend Class for Working Students",
+    "BSBA-FINMGT": "Bachelor of Science in Business Administration major in Financial Management",
+    "BSBA-HRDM": "Bachelor of Science in Business Administration major in Human Resource Development Management",
+    "BSBA-MKTMG": "Bachelor of Science in Business Administration major in Marketing Management",
+    "BLIS": "Bachelor of Library and Information Science",
+    "BSCS": "Bachelor of Science in Computer Science",
+    "BSIT": "Bachelor of Science in Information Technology",
+    "BEED": "Bachelor of Elementary Education",
+    "BPED": "Bachelor of Physical Education",
+    "BSED-BIOSCI": "Bachelor of Secondary Education major in Biological Science",
+    "BSED-ENGL": "Bachelor of Secondary Education major in English",
+    "BSED-FIL": "Bachelor of Secondary Education major in Filipino",
+    "BSED-MATH": "Bachelor of Secondary Education major in Mathematics",
+    "BSED-PHYSCI": "Bachelor of Secondary Education major in Physical Science",
+    "BSED-RE": "Bachelor of Secondary Education major in Religious Education",
+    "BSED-SCI": "Bachelor of Secondary Education major in Science",
+    "BSED-SS": "Bachelor of Secondary Education major in Social Studies",
+    "BSARCH": "Bachelor of Science in Architecture",
+    "BSCE": "Bachelor of Science in Civil Engineering",
+    "BSCE-SE": "Bachelor of Science in Civil Engineering major in Structural Engineering",
+    "BSCOMP E": "Bachelor of Science in Computer Engineering",
+    "BSECE": "Bachelor of Science in Electronics Engineering",
+    "BSELEC E": "Bachelor of Science in Electrical Engineering",
+    "BSHM": "Bachelor of Science in Hospitality Management",
+    "JD": "Juris Doctor",
+    "BSMEDTECH": "Bachelor of Science in Medical Technology",
+}
+
+
 @app.post("/embed-listing", response_model=EmbedListingResponse)
 def embed_listing(payload: EmbedListingRequest) -> EmbedListingResponse:
     with get_db_connection() as conn:
@@ -67,6 +104,7 @@ def embed_listing(payload: EmbedListingRequest) -> EmbedListingResponse:
                        l.condition_tag,
                        l.status,
                        l.subject_tag,
+                       COALESCE(l.course_tags, ARRAY[]::text[]) AS course_tags,
                        c.course_code
                 FROM listings l
                 LEFT JOIN courses c ON l.course_id = c.course_id
@@ -81,11 +119,18 @@ def embed_listing(payload: EmbedListingRequest) -> EmbedListingResponse:
             title = payload.title if payload.title is not None else row["title"]
             description = payload.description if payload.description is not None else row["description"]
             course_code = payload.course_code if payload.course_code is not None else (row["subject_tag"] or row["course_code"])
+            course_tags = row["course_tags"] or []
             price = float(payload.price if payload.price is not None else row["price"])
             condition_tag = payload.condition_tag if payload.condition_tag is not None else row["condition_tag"]
 
             # Privacy: only listing metadata (no student PII) is sent to Gemini
             text_to_embed = f"{title}. {description}"
+            if course_tags:
+                expanded = [
+                    f"{code} ({NDMU_COURSE_NAMES[code]})" if code in NDMU_COURSE_NAMES else code
+                    for code in course_tags
+                ]
+                text_to_embed = f"{text_to_embed} Courses: {', '.join(expanded)}."
             if course_code:
                 text_to_embed = f"[{course_code}] {text_to_embed}"
 
@@ -136,14 +181,15 @@ def semantic_search(payload: SearchRequest) -> SearchResponse:
     vector_literal = format_pgvector(query_vector)
 
     MIN_SIMILARITY = 0.40
+    query_upper = payload.query.strip().upper()
 
     where_clauses = [
         "l.status = 'available'",
         "l.embedding_vector IS NOT NULL",
         "u.account_status <> 'suspended'",
-        "(1 - (l.embedding_vector <=> %s::vector)) >= %s",
+        "((1 - (l.embedding_vector <=> %s::vector)) >= %s OR EXISTS (SELECT 1 FROM unnest(COALESCE(l.course_tags, ARRAY[]::text[])) AS ct WHERE UPPER(ct) = %s))",
     ]
-    params: list[object] = [vector_literal, vector_literal, MIN_SIMILARITY]
+    params: list[object] = [vector_literal, vector_literal, MIN_SIMILARITY, query_upper]
 
     if payload.college_code:
         where_clauses.append("col.college_code = %s")
@@ -173,6 +219,7 @@ def semantic_search(payload: SearchRequest) -> SearchResponse:
                l.seller_id,
                u.credibility_score::float AS credibility_score,
                l.subject_tag,
+               COALESCE(l.course_tags, ARRAY[]::text[]) AS course_tags,
                c.course_code,
                col.college_code,
                ROUND((1 - (l.embedding_vector <=> %s::vector))::numeric, 4)::float AS similarity_score

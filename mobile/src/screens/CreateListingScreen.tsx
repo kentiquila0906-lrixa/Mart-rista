@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -12,8 +12,10 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { Ionicons } from '@expo/vector-icons';
 import { BackButton } from '../components/BackButton';
 import { ToastTone } from '../components/ToastBanner';
+import { NDMU_COURSES } from '../constants/ndmuCourses';
 import { api } from '../services/api';
 import { compressAndUploadImage } from '../services/cloudinary';
 import { CONDITION_TAGS, NDMU_COLORS, NDMU_RADIUS, NDMU_SPACING } from '../theme/ndmuTheme';
@@ -51,14 +53,21 @@ export const CreateListingScreen: React.FC<Props> = ({
   const [conditionTag, setConditionTag] = useState<ConditionTag>(
     editingListing?.condition_tag || 'Good'
   );
+  const [conditionOpen, setConditionOpen] = useState(false);
+
   const [colleges, setColleges] = useState<College[]>([]);
   const [selectedCollegeId, setSelectedCollegeId] = useState<string | null>(
     editingListing?.college_id || null
   );
-  const [subjectMode, setSubjectMode] = useState<'none' | 'custom'>(
-    editingListing?.subject_tag ? 'custom' : 'none'
+  const [collegeOpen, setCollegeOpen] = useState(false);
+
+  const [selectedCourses, setSelectedCourses] = useState<string[]>(
+    editingListing?.course_tags || []
   );
-  const [customSubject, setCustomSubject] = useState(editingListing?.subject_tag || '');
+  const [courseOpen, setCourseOpen] = useState(false);
+  const [courseSearch, setCourseSearch] = useState('');
+  const courseInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+
   const initialImages =
     editingListing?.image_urls && editingListing.image_urls.length > 0
       ? editingListing.image_urls.slice(0, 4)
@@ -85,13 +94,7 @@ export const CreateListingScreen: React.FC<Props> = ({
       setQuantity(String(editingListing.quantity ?? 1));
       setConditionTag(editingListing.condition_tag || 'Good');
       setSelectedCollegeId(editingListing.college_id || null);
-      if (editingListing.subject_tag) {
-        setSubjectMode('custom');
-        setCustomSubject(editingListing.subject_tag);
-      } else {
-        setSubjectMode('none');
-        setCustomSubject('');
-      }
+      setSelectedCourses(editingListing.course_tags || []);
       setImageUris(
         editingListing.image_urls && editingListing.image_urls.length > 0
           ? editingListing.image_urls.slice(0, 4)
@@ -101,6 +104,29 @@ export const CreateListingScreen: React.FC<Props> = ({
       );
     }
   }, [editingListing]);
+
+  const filteredCourses = useMemo(() => {
+    const q = courseSearch.trim().toLowerCase();
+    if (!q) return NDMU_COURSES;
+    return NDMU_COURSES.filter(
+      (c) => c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
+    );
+  }, [courseSearch]);
+
+  const toggleCourse = (code: string) => {
+    setSelectedCourses((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+    );
+  };
+
+  const selectedCollege = colleges.find((c) => c.college_id === selectedCollegeId);
+
+  const closeAllDropdowns = () => {
+    setConditionOpen(false);
+    setCollegeOpen(false);
+    setCourseOpen(false);
+    setCourseSearch('');
+  };
 
   const handlePriceBlur = () => {
     const cleaned = price.trim().replace(/,/g, '');
@@ -197,6 +223,7 @@ export const CreateListingScreen: React.FC<Props> = ({
 
     const formattedPrice = Number(numericPrice.toFixed(2));
     setPrice(formattedPrice.toFixed(2));
+    closeAllDropdowns();
 
     setSubmitting(true);
     try {
@@ -211,9 +238,6 @@ export const CreateListingScreen: React.FC<Props> = ({
       }
       const primaryImageUrl = uploadedUrls[0] || null;
 
-      const resolvedSubject =
-        subjectMode === 'custom' ? customSubject.trim() || null : null;
-
       if (isEditing && editingListing) {
         const res = await api.updateListing(
           editingListing.listing_id,
@@ -224,7 +248,7 @@ export const CreateListingScreen: React.FC<Props> = ({
             quantity: parsedQty,
             condition_tag: conditionTag,
             college_id: selectedCollegeId,
-            subject_tag: resolvedSubject,
+            course_tags: selectedCourses,
             image_url: primaryImageUrl,
             image_urls: uploadedUrls,
           },
@@ -245,7 +269,7 @@ export const CreateListingScreen: React.FC<Props> = ({
             quantity: parsedQty,
             condition_tag: conditionTag,
             college_id: selectedCollegeId,
-            subject_tag: resolvedSubject,
+            course_tags: selectedCourses,
             image_url: primaryImageUrl,
             image_urls: uploadedUrls,
           },
@@ -262,14 +286,17 @@ export const CreateListingScreen: React.FC<Props> = ({
         setPrice('');
         setQuantity('1');
         setSelectedCollegeId(null);
+        setSelectedCourses([]);
         setImageUris([]);
-        setSubjectMode('none');
-        setCustomSubject('');
         onCreated();
       }
     } catch (err: unknown) {
       onNotify(
-        err instanceof Error ? err.message : isEditing ? 'Could not update listing.' : 'Could not post listing.',
+        err instanceof Error
+          ? err.message
+          : isEditing
+          ? 'Could not update listing.'
+          : 'Could not post listing.',
         'error'
       );
     } finally {
@@ -286,6 +313,7 @@ export const CreateListingScreen: React.FC<Props> = ({
         style={[styles.container, { backgroundColor: colors.background }]}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
       >
         <View style={styles.headerRow}>
           {isEditing && onCancelEdit ? (
@@ -305,6 +333,7 @@ export const CreateListingScreen: React.FC<Props> = ({
         <TextInput
           value={title}
           onChangeText={setTitle}
+          onFocus={closeAllDropdowns}
           placeholder="e.g. Casio fx-991ES PLUS Calculator"
           placeholderTextColor={colors.textMuted}
           style={[
@@ -317,6 +346,7 @@ export const CreateListingScreen: React.FC<Props> = ({
         <TextInput
           value={description}
           onChangeText={setDescription}
+          onFocus={closeAllDropdowns}
           placeholder="Condition notes, edition, included accessories..."
           placeholderTextColor={colors.textMuted}
           style={[
@@ -327,14 +357,16 @@ export const CreateListingScreen: React.FC<Props> = ({
           multiline
         />
 
+        {/* ALIGNED ROW 1: Price (PHP) | Qty | Condition (Dropdown) */}
         <View style={styles.rowFields}>
-          <View style={{ flex: 2 }}>
+          <View style={{ flex: 1.35 }}>
             <Text style={[styles.label, { color: colors.textPrimary }]}>Price (PHP)</Text>
             <TextInput
               value={price}
               onChangeText={setPrice}
+              onFocus={closeAllDropdowns}
               onBlur={handlePriceBlur}
-              placeholder="e.g. 350.00"
+              placeholder="350.00"
               placeholderTextColor={colors.textMuted}
               keyboardType="decimal-pad"
               style={[
@@ -343,11 +375,12 @@ export const CreateListingScreen: React.FC<Props> = ({
               ]}
             />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.label, { color: colors.textPrimary }]}>Quantity</Text>
+          <View style={{ flex: 0.65 }}>
+            <Text style={[styles.label, { color: colors.textPrimary }]}>Qty</Text>
             <TextInput
               value={quantity}
               onChangeText={(val) => setQuantity(val.replace(/[^0-9]/g, ''))}
+              onFocus={closeAllDropdowns}
               placeholder="1"
               placeholderTextColor={colors.textMuted}
               keyboardType="number-pad"
@@ -358,6 +391,29 @@ export const CreateListingScreen: React.FC<Props> = ({
               ]}
             />
           </View>
+          <View style={{ flex: 1.2 }}>
+            <Text style={[styles.label, { color: colors.textPrimary }]}>Condition</Text>
+            <Pressable
+              onPress={() => {
+                setConditionOpen((prev) => !prev);
+                setCollegeOpen(false);
+                setCourseOpen(false);
+              }}
+              style={[
+                styles.dropdownTrigger,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.dropdownText, { color: colors.textPrimary }]} numberOfLines={1}>
+                {conditionTag}
+              </Text>
+              <Ionicons
+                name={conditionOpen ? 'chevron-up' : 'chevron-down'}
+                size={15}
+                color={colors.textSecondary}
+              />
+            </Pressable>
+          </View>
         </View>
         {price.trim() && !Number.isNaN(Number(price.replace(/,/g, ''))) ? (
           <Text style={[styles.pricePreview, { color: colors.primary }]}>
@@ -365,133 +421,279 @@ export const CreateListingScreen: React.FC<Props> = ({
           </Text>
         ) : null}
 
-        <Text style={[styles.label, { color: colors.textPrimary }]}>Condition</Text>
-        <View style={styles.chipWrap}>
-          {CONDITION_TAGS.map((tag) => {
-            const active = conditionTag === tag;
-            return (
-              <Pressable
-                key={tag}
-                onPress={() => setConditionTag(tag)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    { color: active ? '#FFFFFF' : colors.textPrimary },
-                  ]}
-                >
-                  {tag}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <Text style={[styles.label, { color: colors.textPrimary }]}>Departments</Text>
-        <View style={styles.chipWrap}>
-          <Pressable
-            onPress={() => setSelectedCollegeId(null)}
+        {conditionOpen ? (
+          <View
             style={[
-              styles.chip,
-              {
-                backgroundColor: selectedCollegeId === null ? colors.primary : colors.surface,
-                borderColor: selectedCollegeId === null ? colors.primary : colors.border,
-              },
+              styles.dropdownPanel,
+              { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text
+            {CONDITION_TAGS.map((tag) => {
+              const active = conditionTag === tag;
+              return (
+                <Pressable
+                  key={tag}
+                  onPress={() => {
+                    setConditionTag(tag);
+                    setConditionOpen(false);
+                  }}
+                  style={[
+                    styles.dropdownItem,
+                    { borderBottomColor: colors.border },
+                    active && { backgroundColor: colors.primarySoft },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dropdownItemText,
+                      { color: active ? colors.primary : colors.textPrimary },
+                      active && { fontWeight: '700' },
+                    ]}
+                  >
+                    {tag}
+                  </Text>
+                  {active ? <Ionicons name="checkmark" size={16} color={colors.primary} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {/* ALIGNED ROW 2: Colleges (Dropdown) | Course (Interactive Multi-Select Dropdown) */}
+        <View style={styles.rowFields}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.label, { color: colors.textPrimary }]}>Colleges</Text>
+            <Pressable
+              onPress={() => {
+                setCollegeOpen((prev) => !prev);
+                setConditionOpen(false);
+                setCourseOpen(false);
+              }}
               style={[
-                styles.chipText,
-                { color: selectedCollegeId === null ? '#FFFFFF' : colors.textPrimary },
+                styles.dropdownTrigger,
+                { backgroundColor: colors.surface, borderColor: colors.border },
               ]}
             >
-              All / None
-            </Text>
-          </Pressable>
-          {colleges.map((col) => {
-            const active = selectedCollegeId === col.college_id;
-            return (
+              <Text style={[styles.dropdownText, { color: colors.textPrimary }]} numberOfLines={1}>
+                {selectedCollege ? selectedCollege.college_code : 'All / None'}
+              </Text>
+              <Ionicons
+                name={collegeOpen ? 'chevron-up' : 'chevron-down'}
+                size={15}
+                color={colors.textSecondary}
+              />
+            </Pressable>
+          </View>
+
+          <View style={{ flex: 1.35 }}>
+            <Text style={[styles.label, { color: colors.textPrimary }]}>Course</Text>
+            {!courseOpen ? (
+              /* First click opens scrollable multi-select WITHOUT popping keyboard yet */
               <Pressable
-                key={col.college_id}
-                onPress={() => setSelectedCollegeId(col.college_id)}
+                onPress={() => {
+                  setCourseOpen(true);
+                  setConditionOpen(false);
+                  setCollegeOpen(false);
+                }}
                 style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
-                  },
+                  styles.dropdownTrigger,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
                 ]}
               >
                 <Text
                   style={[
-                    styles.chipText,
-                    { color: active ? '#FFFFFF' : colors.textPrimary },
+                    styles.dropdownText,
+                    { color: selectedCourses.length > 0 ? colors.textPrimary : colors.textMuted },
                   ]}
+                  numberOfLines={1}
                 >
-                  {col.college_code}
+                  {selectedCourses.length > 0
+                    ? `${selectedCourses.length} selected (${selectedCourses.slice(0, 2).join(', ')})`
+                    : 'Select courses...'}
                 </Text>
+                <Ionicons name="chevron-down" size={15} color={colors.textSecondary} />
               </Pressable>
-            );
-          })}
+            ) : (
+              /* Second click focuses typing to live-filter the dropdown options */
+              <View
+                style={[
+                  styles.courseInputWrap,
+                  { backgroundColor: colors.surface, borderColor: colors.primary },
+                ]}
+              >
+                <TextInput
+                  ref={courseInputRef}
+                  value={courseSearch}
+                  onChangeText={setCourseSearch}
+                  placeholder="Tap again to type (e.g. BSIT)"
+                  placeholderTextColor={colors.textMuted}
+                  autoCapitalize="characters"
+                  style={[styles.courseFilterInput, { color: colors.textPrimary }]}
+                />
+                <Pressable
+                  onPress={() => {
+                    setCourseOpen(false);
+                    setCourseSearch('');
+                  }}
+                  hitSlop={8}
+                >
+                  <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
+                </Pressable>
+              </View>
+            )}
+          </View>
         </View>
 
-        <Text style={[styles.label, { color: colors.textPrimary }]}>Subject</Text>
-        <View style={styles.chipWrap}>
-          {(
-            [
-              { key: 'none', label: 'None' },
-              { key: 'custom', label: 'Custom' },
-            ] as const
-          ).map((opt) => {
-            const active = subjectMode === opt.key;
-            return (
-              <Pressable
-                key={opt.key}
-                onPress={() => setSubjectMode(opt.key)}
+        {collegeOpen ? (
+          <View
+            style={[
+              styles.dropdownPanel,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Pressable
+              onPress={() => {
+                setSelectedCollegeId(null);
+                setCollegeOpen(false);
+              }}
+              style={[
+                styles.dropdownItem,
+                { borderBottomColor: colors.border },
+                selectedCollegeId === null && { backgroundColor: colors.primarySoft },
+              ]}
+            >
+              <Text
                 style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
-                  },
+                  styles.dropdownItemText,
+                  { color: selectedCollegeId === null ? colors.primary : colors.textPrimary },
+                  selectedCollegeId === null && { fontWeight: '700' },
                 ]}
               >
-                <Text
+                All / None
+              </Text>
+              {selectedCollegeId === null ? (
+                <Ionicons name="checkmark" size={16} color={colors.primary} />
+              ) : null}
+            </Pressable>
+            {colleges.map((col) => {
+              const active = selectedCollegeId === col.college_id;
+              return (
+                <Pressable
+                  key={col.college_id}
+                  onPress={() => {
+                    setSelectedCollegeId(col.college_id);
+                    setCollegeOpen(false);
+                  }}
                   style={[
-                    styles.chipText,
-                    { color: active ? '#FFFFFF' : colors.textPrimary },
+                    styles.dropdownItem,
+                    { borderBottomColor: colors.border },
+                    active && { backgroundColor: colors.primarySoft },
                   ]}
                 >
-                  {opt.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        {subjectMode === 'custom' ? (
-          <TextInput
-            value={customSubject}
-            onChangeText={setCustomSubject}
-            placeholder="Enter subject code or topic (e.g. IT 301, Anatomy, NSTP)"
-            placeholderTextColor={colors.textMuted}
-            maxLength={60}
+                  <Text
+                    style={[
+                      styles.dropdownItemText,
+                      { color: active ? colors.primary : colors.textPrimary },
+                      active && { fontWeight: '700' },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {col.college_code} — {col.college_name}
+                  </Text>
+                  {active ? <Ionicons name="checkmark" size={16} color={colors.primary} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {courseOpen ? (
+          <View
             style={[
-              styles.input,
-              {
-                marginTop: 8,
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                color: colors.textPrimary,
-              },
+              styles.dropdownPanel,
+              { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
-          />
+          >
+            <View style={[styles.coursePanelHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.coursePanelHint, { color: colors.textSecondary }]}>
+                Pick one or more courses ({selectedCourses.length} selected)
+              </Text>
+              <Pressable
+                onPress={() => {
+                  setCourseOpen(false);
+                  setCourseSearch('');
+                }}
+              >
+                <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Done</Text>
+              </Pressable>
+            </View>
+            <ScrollView
+              style={{ maxHeight: 210 }}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+            >
+              {filteredCourses.length === 0 ? (
+                <Text style={[styles.emptyCourseText, { color: colors.textMuted }]}>
+                  No NDMU course matches "{courseSearch}".
+                </Text>
+              ) : (
+                filteredCourses.map((c) => {
+                  const selected = selectedCourses.includes(c.code);
+                  return (
+                    <Pressable
+                      key={c.code}
+                      onPress={() => toggleCourse(c.code)}
+                      style={[
+                        styles.dropdownItem,
+                        { borderBottomColor: colors.border },
+                        selected && { backgroundColor: colors.primarySoft },
+                      ]}
+                    >
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text
+                          style={[
+                            styles.dropdownItemText,
+                            { color: selected ? colors.primary : colors.textPrimary, fontWeight: '700' },
+                          ]}
+                        >
+                          {c.code}
+                        </Text>
+                        <Text
+                          style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}
+                          numberOfLines={1}
+                        >
+                          {c.name}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name={selected ? 'checkbox' : 'square-outline'}
+                        size={18}
+                        color={selected ? colors.primary : colors.textMuted}
+                      />
+                    </Pressable>
+                  );
+                })
+              )}
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {selectedCourses.length > 0 ? (
+          <View style={styles.selectedCoursesWrap}>
+            {selectedCourses.map((code) => (
+              <Pressable
+                key={code}
+                onPress={() => toggleCourse(code)}
+                style={[
+                  styles.coursePill,
+                  { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+                ]}
+              >
+                <Text style={[styles.coursePillText, { color: colors.primary }]}>{code}</Text>
+                <Ionicons name="close" size={13} color={colors.primary} />
+              </Pressable>
+            ))}
+          </View>
         ) : null}
 
         <Text style={[styles.label, { color: colors.textPrimary }]}>
@@ -613,24 +815,79 @@ const styles = StyleSheet.create({
   heading: { fontSize: 22, fontWeight: '800', textAlign: 'center' },
   sub: { fontSize: 12, marginTop: 4, textAlign: 'center' },
   label: { fontSize: 12, fontWeight: '700', marginTop: 14, marginBottom: 6 },
-  rowFields: { flexDirection: 'row', gap: 10 },
+  rowFields: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
   pricePreview: { fontSize: 11, fontWeight: '700', marginTop: 4 },
   input: {
     borderWidth: 1,
     borderRadius: NDMU_RADIUS.sm,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 10,
     fontSize: 13,
+    minHeight: 42,
   },
   textArea: { minHeight: 88, textAlignVertical: 'top' },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: NDMU_RADIUS.pill,
+  dropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
     borderWidth: 1,
+    borderRadius: NDMU_RADIUS.sm,
+    paddingHorizontal: 10,
+    minHeight: 42,
   },
-  chipText: { fontSize: 12, fontWeight: '600' },
+  dropdownText: { flex: 1, fontSize: 12, fontWeight: '600' },
+  courseInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1.5,
+    borderRadius: NDMU_RADIUS.sm,
+    paddingHorizontal: 10,
+    minHeight: 42,
+  },
+  courseFilterInput: { flex: 1, fontSize: 12, paddingVertical: 8 },
+  dropdownPanel: {
+    marginTop: 6,
+    borderWidth: 1,
+    borderRadius: NDMU_RADIUS.sm,
+    overflow: 'hidden',
+  },
+  coursePanelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  coursePanelHint: { fontSize: 11, fontWeight: '600' },
+  dropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  dropdownItemText: { fontSize: 12 },
+  emptyCourseText: { fontSize: 12, textAlign: 'center', padding: 14 },
+  selectedCoursesWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  coursePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: NDMU_RADIUS.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  coursePillText: { fontSize: 11, fontWeight: '700' },
   photoRow: { flexDirection: 'row', gap: 10 },
   photoBtn: {
     borderWidth: 1,
@@ -640,9 +897,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   photoBtnText: { fontWeight: '700', fontSize: 13 },
-  previewWrap: { marginTop: 10 },
-  preview: { width: '100%', height: 180, borderRadius: NDMU_RADIUS.sm },
-  previewActions: { flexDirection: 'row', gap: 10, marginTop: 8 },
   cropBtn: {
     flex: 1,
     borderWidth: 1,

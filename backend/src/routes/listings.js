@@ -29,6 +29,7 @@ const createListingSchema = z.object({
   college_id: z.string().uuid().nullable().optional(),
   course_id: z.string().uuid().nullable().optional(),
   subject_tag: z.string().trim().max(60).nullable().optional(),
+  course_tags: z.array(z.string().trim().min(1).max(30)).max(20).optional(),
   image_url: cloudinaryUrlSchema.nullable().optional(),
   image_urls: z.array(cloudinaryUrlSchema).max(4, 'Maximum of 4 listing images allowed.').optional(),
 });
@@ -95,6 +96,7 @@ router.get('/', async (req, res, next) => {
               l.seller_id,
               u.credibility_score::float AS credibility_score,
               l.subject_tag,
+              COALESCE(l.course_tags, ARRAY[]::text[]) AS course_tags,
               COALESCE(l.college_id, c.college_id) AS college_id,
               c.course_code,
               col.college_code,
@@ -168,6 +170,7 @@ router.get('/users/:userId/profile', async (req, res, next) => {
               l.seller_id,
               u.credibility_score::float AS credibility_score,
               l.subject_tag,
+              COALESCE(l.course_tags, ARRAY[]::text[]) AS course_tags,
               COALESCE(l.college_id, c.college_id) AS college_id,
               c.course_code,
               col.college_code,
@@ -226,6 +229,7 @@ router.get('/:id', async (req, res, next) => {
               COALESCE(l.college_id, c.college_id) AS college_id,
               l.course_id,
               l.subject_tag,
+              COALESCE(l.course_tags, ARRAY[]::text[]) AS course_tags,
               l.title,
               l.description,
               l.price::float AS price,
@@ -276,6 +280,7 @@ router.post('/', aiEmbedLimiter, async (req, res, next) => {
       college_id = null,
       course_id = null,
       subject_tag = null,
+      course_tags = [],
       image_url = null,
       image_urls,
     } = parsed.data;
@@ -286,17 +291,21 @@ router.post('/', aiEmbedLimiter, async (req, res, next) => {
       ? [image_url]
       : [];
     const primaryImageUrl = normalizedImageUrls[0] || image_url || null;
+    const normalizedCourseTags = Array.isArray(course_tags)
+      ? [...new Set(course_tags.map((t) => t.trim()).filter(Boolean))].slice(0, 20)
+      : [];
 
     const insertRes = await query(
-      `INSERT INTO listings (seller_id, college_id, course_id, subject_tag, title, description, price, quantity, condition_tag, image_url, image_urls)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text[])
-       RETURNING listing_id, seller_id, college_id, course_id, subject_tag, title, description,
+      `INSERT INTO listings (seller_id, college_id, course_id, subject_tag, course_tags, title, description, price, quantity, condition_tag, image_url, image_urls)
+       VALUES ($1, $2, $3, $4, $5::text[], $6, $7, $8, $9, $10, $11, $12::text[])
+       RETURNING listing_id, seller_id, college_id, course_id, subject_tag, course_tags, title, description,
                  price::float AS price, quantity, condition_tag, image_url, image_urls, status, created_at`,
       [
         req.user.user_id,
         college_id,
         course_id,
         subject_tag || null,
+        normalizedCourseTags,
         title,
         description,
         price,
@@ -362,6 +371,7 @@ router.patch('/:id', aiEmbedLimiter, async (req, res, next) => {
       'college_id',
       'course_id',
       'subject_tag',
+      'course_tags',
       'image_url',
       'image_urls',
     ];
@@ -369,6 +379,9 @@ router.patch('/:id', aiEmbedLimiter, async (req, res, next) => {
     if (Array.isArray(patchPayload.image_urls)) {
       patchPayload.image_urls = patchPayload.image_urls.slice(0, 4);
       patchPayload.image_url = patchPayload.image_urls[0] || null;
+    }
+    if (Array.isArray(patchPayload.course_tags)) {
+      patchPayload.course_tags = [...new Set(patchPayload.course_tags.map((t) => t.trim()).filter(Boolean))].slice(0, 20);
     }
 
     const updates = [];
@@ -378,7 +391,9 @@ router.patch('/:id', aiEmbedLimiter, async (req, res, next) => {
       if (Object.prototype.hasOwnProperty.call(patchPayload, field)) {
         params.push(patchPayload[field]);
         updates.push(
-          field === 'image_urls' ? `${field} = $${params.length}::text[]` : `${field} = $${params.length}`
+          field === 'image_urls' || field === 'course_tags'
+            ? `${field} = $${params.length}::text[]`
+            : `${field} = $${params.length}`
         );
       }
     }
@@ -388,7 +403,7 @@ router.patch('/:id', aiEmbedLimiter, async (req, res, next) => {
       `UPDATE listings
        SET ${updates.join(', ')}
        WHERE listing_id = $${params.length}
-       RETURNING listing_id, seller_id, college_id, course_id, subject_tag, title, description,
+       RETURNING listing_id, seller_id, college_id, course_id, subject_tag, course_tags, title, description,
                  price::float AS price, quantity, condition_tag, image_url, image_urls, status, updated_at`,
       params
     );
@@ -400,7 +415,8 @@ router.patch('/:id', aiEmbedLimiter, async (req, res, next) => {
       parsed.data.title !== undefined ||
       parsed.data.description !== undefined ||
       parsed.data.price !== undefined ||
-      parsed.data.course_id !== undefined
+      parsed.data.course_id !== undefined ||
+      parsed.data.course_tags !== undefined
     ) {
       try {
         const aiResult = await embedListing({ listing_id: listing.listing_id });
